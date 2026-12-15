@@ -8,7 +8,6 @@
   "overrides": {
     "browserslist": "4.29.0",
     "postcss": "8.5.23",
-    "glob@13.0.6": "14.0.3",
     "zod@>=4 <5": "4.6.7",
     "tar@7.5.13": "7.5.22",
     "brace-expansion@^1.1.0": "1.1.21",
@@ -46,6 +45,7 @@
     "supabase:prod:db:dry-run": "node scripts/supabase-cli.mjs prod:db:dry-run",
     "supabase:prod:migrations:repair": "node scripts/supabase-cli.mjs prod:migrations:repair",
     "supabase:prod:migrations:check": "node scripts/supabase-cli.mjs prod:migrations:check",
+    "supabase:prod:credentials:check": "node scripts/supabase-cli.mjs prod:credentials:check",
     "supabase:prod:types": "node scripts/supabase-cli.mjs prod:types",
     "supabase:prod:backup": "node scripts/supabase-cli.mjs prod:backup",
     "backup:encrypt": "node scripts/backup-archive.mjs encrypt",

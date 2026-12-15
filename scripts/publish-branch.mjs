@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { publishApprovedCommit } from './publish-release.mjs';
+import { verifyProductionCredentials } from './verify-production-credentials.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,7 @@ export async function publishDevelopmentBranch({
   wait = delay,
   write = console.log,
   release = publishApprovedCommit,
+  verifyCredentials = verifyProductionCredentials,
 } = {}) {
   const branch = (await execute('git', ['branch', '--show-current'])).trim();
 
@@ -26,6 +28,7 @@ export async function publishDevelopmentBranch({
   }
 
   await execute('gh', ['auth', 'status']);
+  await verifyCredentials({ execute, wait, write });
   await execute('git', ['fetch', 'origin', 'main']);
   await execute('git', ['merge', '--no-edit', 'origin/main']);
   await execute('git', ['push', '--set-upstream', 'origin', 'dev']);

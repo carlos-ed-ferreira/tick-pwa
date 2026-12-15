@@ -241,12 +241,11 @@ export async function deployApprovedRelease(
   );
 }
 
-async function main(command) {
-  assertExplicitRelease(process.env);
-  const configuration = configurationFromEnvironment();
-  await confirmCurrentCommit(configuration);
-  await confirmAppCi(configuration);
-  const project = await vercelRequest(configuration)(
+export async function confirmVercelProject(
+  configuration,
+  request = vercelRequest(configuration),
+) {
+  const project = await request(
     `/v9/projects/${encodeURIComponent(configuration.projectId)}`,
   );
   if (
@@ -255,6 +254,19 @@ async function main(command) {
   ) {
     throw new Error('Vercel project is linked to a different repository.');
   }
+}
+
+async function main(command) {
+  assertExplicitRelease(process.env);
+  const configuration = configurationFromEnvironment();
+  if (command === 'credentials') {
+    await confirmVercelProject(configuration);
+    process.stdout.write('Vercel credentials verified.\n');
+    return;
+  }
+  await confirmCurrentCommit(configuration);
+  await confirmAppCi(configuration);
+  await confirmVercelProject(configuration);
   if (command === 'preflight') return;
   if (command !== 'deploy')
     throw new Error('Unknown production release command.');

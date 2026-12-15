@@ -56,13 +56,23 @@ e [consulta de deployments](https://vercel.com/docs/rest-api/deployments/list-de
 
 O proprietário faz commit na `dev` e solicita a publicação explicitamente.
 Agentes só executam cada operação de versionamento/publicação quando pedida no
-turno atual. Não usar push direto na `main` nem force push para contornar gates.
+turno atual ou coberta por autorização duradoura vigente, conforme o
+[AGENTS.md](../../AGENTS.md#autorização-duradoura). Não usar push direto na `main` nem force push para contornar gates.
 
 ```sh
 make publish
 ```
 
-O comando exige worktree limpo, prepara o PR, espera checks obrigatórios antes
+O comando exige worktree limpo e, antes de qualquer fetch, merge ou push,
+dispara `production-credentials.yml` na `main` com um UUID como `request_id`.
+Esse workflow só lê: confere token, projeto e senha do Supabase com `link` e
+`migration list`, e token e projeto da Vercel com
+`make production-credentials-check`. Credencial reprovada interrompe o comando
+com o link do run e a `main` permanece intacta; corrija o secret no environment
+`production` e repita `make publish`. Enquanto o workflow não existir na
+`main`, o comando avisa e segue sem a verificação.
+
+Em seguida prepara o PR, espera checks obrigatórios antes
 de armar squash automático, confirma merge e reconcilia `dev`. Quando o GitHub
 ainda não registra os checks obrigatórios, consulta novamente a cada 10 segundos
 por até cerca de uma hora. A ausência inicial não significa reprovação do CI.

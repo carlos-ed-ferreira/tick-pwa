@@ -52,15 +52,14 @@ recebem essa recuperação, incluindo CI, publicação e backup.
 | ------------------------ | -------- |
 | `browserslist`           | `4.29.0` |
 | `postcss`                | `8.5.23` |
-| `glob@13.0.6`            | `14.0.3` |
 | `zod@>=4 <5`             | `4.6.7`  |
 | `tar@7.5.13`             | `7.5.22` |
 | `brace-expansion@^1.1.0` | `1.1.21` |
 | `qs`                     | `6.17.1` |
 
-O override major de glob está restrito ao consumidor `13.0.6`; Serwist usa
-`globSync` na geração de assets da PWA. Build e reload offline exercitam esse
-caminho. Não estender overrides de major a consumidores sem revisar a API.
+Serwist declara glob 14 diretamente e usa `globSync` na geração de assets da
+PWA, sem override. Build e reload offline exercitam esse caminho. Não estender
+overrides de major a consumidores sem revisar a API.
 
 O override `qs` corrige advisories de parsing/stringify no cliente HTTP
 transitivo do Stryker, dentro do major 6. A licença é BSD-3-Clause; ele permanece
@@ -94,4 +93,5 @@ não comprova o código atual.
 Rollback de dependências restaura manifest/lockfile coerentes, reinstala por
 `make install-ci` e repete os gates. A escolha de versão deve manter as correções
 de segurança exigidas. Publicação e rollback remoto dependem de autorização
-explícita do proprietário no turno atual.
+explícita do proprietário no turno atual ou de autorização duradoura vigente,
+conforme o [AGENTS.md](../../AGENTS.md#autorização-duradoura).
