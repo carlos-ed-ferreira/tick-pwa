@@ -57,7 +57,34 @@ não commitadas, informar os arquivos alterados e entregar os gates executados.
 
 Essas operações só podem ser feitas quando o usuário pedir explicitamente a
 operação correspondente no turno atual. Autorização anterior não permanece para
-turnos seguintes. Inspeções Git somente leitura continuam permitidas.
+turnos seguintes, salvo a autorização duradoura abaixo. Inspeções Git somente
+leitura continuam permitidas.
+
+### Autorização duradoura
+
+O usuário pode liberar essas operações além do turno atual quando decidir. A
+liberação precisa nomear explicitamente:
+
+1. as operações liberadas, como commit, push, abrir PR, mesclar PR ou disparar
+   publicação;
+2. o escopo, como uma branch, um PR ou uma tarefa;
+3. o término, como o fim da tarefa, o merge ou fechamento do PR, uma data ou
+   até revogação.
+
+Exemplo: "até o PR #64 ser mesclado, pode commitar e fazer push na `dev`".
+Pedidos genéricos, como "pode seguir" ou "resolve isso", não concedem
+autorização duradoura.
+
+Enquanto vigente, o agente executa somente as operações liberadas dentro do
+escopo, sem pedir de novo, e informa cada uma ao executá-la, com branch, SHA,
+PR ou run. Mantém os gates do REVIEW antes de cada commit ou publicação. A
+autorização termina no término nomeado, quando o usuário a revoga ou ao fim
+da sessão do agente; não passa para outra sessão nem para outro agente.
+
+A autorização duradoura nunca cobre force push, push direto na `main`,
+desabilitar proteção ou gate, criar, ler ou alterar secrets e credenciais,
+nem as operações destrutivas abaixo. Essas continuam exigindo pedido explícito
+no turno, e secrets permanecem com o proprietário.
 
 Não execute `git reset --hard`, `git clean -fd` ou descarte de alterações sem solicitação explícita.
 

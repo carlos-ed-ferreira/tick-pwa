@@ -93,4 +93,5 @@ não comprova o código atual.
 Rollback de dependências restaura manifest/lockfile coerentes, reinstala por
 `make install-ci` e repete os gates. A escolha de versão deve manter as correções
 de segurança exigidas. Publicação e rollback remoto dependem de autorização
-explícita do proprietário no turno atual.
+explícita do proprietário no turno atual ou de autorização duradoura vigente,
+conforme o [AGENTS.md](../../AGENTS.md#autorização-duradoura).

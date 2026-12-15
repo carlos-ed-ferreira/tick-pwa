@@ -56,7 +56,8 @@ e [consulta de deployments](https://vercel.com/docs/rest-api/deployments/list-de
 
 O proprietário faz commit na `dev` e solicita a publicação explicitamente.
 Agentes só executam cada operação de versionamento/publicação quando pedida no
-turno atual. Não usar push direto na `main` nem force push para contornar gates.
+turno atual ou coberta por autorização duradoura vigente, conforme o
+[AGENTS.md](../../AGENTS.md#autorização-duradoura). Não usar push direto na `main` nem force push para contornar gates.
 
 ```sh
 make publish
