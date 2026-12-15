@@ -62,6 +62,34 @@ describe('production release workflow', () => {
     expect(backupWorkflow).toContain("cron: '17 3 * * *'");
   });
 
+  it('verifies production credentials on demand from main without changing production', () => {
+    const credentialsPath = path.resolve(
+      process.cwd(),
+      '.github/workflows/production-credentials.yml',
+    );
+    const credentialsWorkflow = existsSync(credentialsPath)
+      ? readFileSync(credentialsPath, 'utf8')
+      : '';
+
+    expect(credentialsWorkflow).toContain('workflow_dispatch:');
+    expect(credentialsWorkflow).toContain('request_id:');
+    expect(credentialsWorkflow).toContain(
+      'run-name: Production credentials (${{ inputs.request_id }})',
+    );
+    expect(credentialsWorkflow).not.toContain('schedule:');
+    expect(credentialsWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(credentialsWorkflow).toContain('environment: production');
+    expect(credentialsWorkflow).toContain(
+      'run: make supabase-prod-credentials-check',
+    );
+    expect(credentialsWorkflow).toContain(
+      'run: make production-credentials-check',
+    );
+    expect(credentialsWorkflow).not.toMatch(
+      /db-push|migrations-repair|production-release\b/u,
+    );
+  });
+
   it('reports production release failures', () => {
     const failureJob = workflow.slice(workflow.indexOf('  report-failure:'));
 

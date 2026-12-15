@@ -160,10 +160,12 @@ assumir que um endpoint próprio é necessário ou autorizado.
 `Invalid access token` do Supabase; nenhuma migration foi aplicada e o deploy
 foi pulado. O secret do environment `Production` não muda desde 2026-08-17 e
 funcionou no pipeline de 2026-11-12, então o token foi revogado ou perdeu
-permissão no provedor.
+permissão no provedor. O secret foi regravado em 2026-12-15, mas a retomada
+recusou o valor com `Invalid access token format`: não é um token pessoal
+`sbp_`. Nenhuma migration foi aplicada nas duas tentativas.
 
-- [ ] Gerar novo token pessoal no Supabase e gravá-lo em `SUPABASE_ACCESS_TOKEN`
-      do environment `Production`.
+- [ ] Gerar token pessoal `sbp_` em Account → Access Tokens no Supabase e
+      gravá-lo em `SUPABASE_ACCESS_TOKEN` do environment `Production`.
 - [ ] Retomar a publicação pelo procedimento de falha e retomada de
       `docs/operations/PUBLICACAO.md`.
 - [ ] Confirmar migrations, deploy e smoke; fechar a issue #63.

@@ -42,7 +42,12 @@ describe('publishDevelopmentBranch', () => {
     ]);
     const write = vi.fn();
 
-    await publishDevelopmentBranch({ execute, write, release: vi.fn() });
+    await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
+      execute,
+      write,
+      release: vi.fn(),
+    });
 
     expect(execute.mock.calls).toEqual([
       ['git', ['branch', '--show-current']],
@@ -181,6 +186,7 @@ describe('publishDevelopmentBranch', () => {
     ]);
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       write: vi.fn(),
       release: vi.fn(),
@@ -222,6 +228,7 @@ describe('publishDevelopmentBranch', () => {
     const wait = vi.fn();
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       wait,
       write: vi.fn(),
@@ -252,6 +259,7 @@ describe('publishDevelopmentBranch', () => {
     ]);
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       write: vi.fn(),
       release: vi.fn(),
@@ -290,6 +298,7 @@ describe('publishDevelopmentBranch', () => {
     const wait = vi.fn();
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       wait,
       write: vi.fn(),
@@ -318,6 +327,7 @@ describe('publishDevelopmentBranch', () => {
 
     await expect(
       publishDevelopmentBranch({
+        verifyCredentials: vi.fn(),
         execute,
         wait: vi.fn(),
         write: vi.fn(),
@@ -349,6 +359,7 @@ describe('publishDevelopmentBranch', () => {
 
     await expect(
       publishDevelopmentBranch({
+        verifyCredentials: vi.fn(),
         execute,
         wait: vi.fn(),
         write: vi.fn(),
@@ -384,6 +395,7 @@ describe('publishDevelopmentBranch', () => {
     ]);
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       write: vi.fn(),
       release: vi.fn(),
@@ -443,6 +455,7 @@ describe('publishDevelopmentBranch', () => {
     const write = vi.fn();
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       wait: vi.fn(),
       write,
@@ -478,7 +491,12 @@ describe('publishDevelopmentBranch', () => {
     ]);
     const write = vi.fn();
 
-    await publishDevelopmentBranch({ execute, write, release: vi.fn() });
+    await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
+      execute,
+      write,
+      release: vi.fn(),
+    });
 
     expect(execute).toHaveBeenCalledWith('gh', [
       'api',
@@ -517,6 +535,7 @@ describe('publishDevelopmentBranch', () => {
     const wait = vi.fn();
 
     await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
       execute,
       wait,
       write: vi.fn(),
@@ -545,7 +564,12 @@ describe('publishDevelopmentBranch', () => {
       );
     });
 
-    await publishDevelopmentBranch({ execute, write, release });
+    await publishDevelopmentBranch({
+      verifyCredentials: vi.fn(),
+      execute,
+      write,
+      release,
+    });
 
     expect(release).toHaveBeenCalledWith(
       sha,
@@ -560,7 +584,11 @@ describe('publishDevelopmentBranch', () => {
     const execute = createExecutor(['main\n']);
 
     await expect(
-      publishDevelopmentBranch({ execute, write: vi.fn() }),
+      publishDevelopmentBranch({
+        verifyCredentials: vi.fn(),
+        execute,
+        write: vi.fn(),
+      }),
     ).rejects.toThrow('Execute a publicação a partir da branch dev.');
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -569,8 +597,42 @@ describe('publishDevelopmentBranch', () => {
     const execute = createExecutor(['dev\n', ' M package.json\n']);
 
     await expect(
-      publishDevelopmentBranch({ execute, write: vi.fn() }),
+      publishDevelopmentBranch({
+        verifyCredentials: vi.fn(),
+        execute,
+        write: vi.fn(),
+      }),
     ).rejects.toThrow('Faça commit das alterações antes de publicar.');
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('verifies production credentials before changing any branch', async () => {
+    const steps = [];
+    const execute = vi.fn(async (command, args) => {
+      steps.push(`${command} ${args.join(' ')}`);
+      return args[0] === 'branch' ? 'dev\n' : '';
+    });
+    const verifyCredentials = vi.fn(async (options) => {
+      steps.push('verify credentials');
+      expect(options).toEqual(
+        expect.objectContaining({ execute, write: expect.any(Function) }),
+      );
+      throw new Error('Credenciais de produção reprovadas: run-url');
+    });
+
+    await expect(
+      publishDevelopmentBranch({
+        verifyCredentials,
+        execute,
+        write: vi.fn(),
+        release: vi.fn(),
+      }),
+    ).rejects.toThrow('Credenciais de produção reprovadas');
+    expect(steps).toEqual([
+      'git branch --show-current',
+      'git status --porcelain',
+      'gh auth status',
+      'verify credentials',
+    ]);
   });
 });
