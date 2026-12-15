@@ -14,7 +14,7 @@ test-e2e-container: e2e-container-prepare
 test-e2e-account-container: e2e-container-prepare
 	$(E2E_CONTAINER) make test-e2e-account
 
-.PHONY: help require-npm require-free-e2e-port install install-ci add-dependency update-dependency dev build start lint typecheck test test-file test-telemetry test-backup test-account-operations test-account-persistence test-e2e test-e2e-reuse test-e2e-mobile test-e2e-offline test-e2e-account test-e2e-browsers format format-check check audit-prod deps-tree publish clean benchmark-account-rpc backup-encrypt backup-restore supabase-start supabase-start-db supabase-stop supabase-status supabase-reset supabase-diff supabase-diff-check supabase-migration-diff supabase-lint supabase-test-db supabase-types-local supabase-prod-backup supabase-prod-migrations-repair supabase-prod-migrations-check supabase-prod-db-dry-run supabase-prod-db-push
+.PHONY: help require-npm require-free-e2e-port install install-ci add-dependency update-dependency dev build start lint typecheck test test-file test-telemetry test-backup test-account-operations test-account-persistence test-e2e test-e2e-reuse test-e2e-mobile test-e2e-offline test-e2e-account test-e2e-browsers format format-check check audit-prod deps-tree publish clean benchmark-account-rpc backup-encrypt backup-restore supabase-start supabase-start-db supabase-stop supabase-status supabase-reset supabase-diff supabase-diff-check supabase-migration-diff supabase-lint supabase-test-db supabase-types-local supabase-prod-backup supabase-prod-migrations-repair supabase-prod-migrations-check supabase-prod-credentials-check supabase-prod-db-dry-run supabase-prod-db-push
 .DEFAULT_GOAL := help
 
 .PHONY: coverage-check coverage-baseline
@@ -73,13 +73,16 @@ mutation-baseline: require-npm
 test-e2e-a11y: require-npm
 	$(NPM) run test:e2e -- tests/e2e/accessibility.spec.ts
 
-.PHONY: production-release-preflight production-release
+.PHONY: production-release-preflight production-release production-credentials-check
 
 production-release-preflight:
 	node scripts/production-release.mjs preflight
 
 production-release:
 	node scripts/production-release.mjs deploy
+
+production-credentials-check:
+	node scripts/production-release.mjs credentials
 
 .PHONY: test-sync-safety
 
@@ -233,6 +236,7 @@ help:
 	@printf "  %-26s %s\n" "make test-mutation" "Valida mutacoes dos modulos criticos configurados"
 	@printf "  %-26s %s\n" "make test-e2e-a11y" "Audita acessibilidade nas superficies principais"
 	@printf "  %-26s %s\n" "make production-release-preflight" "Confere gates do SHA e configuracao Vercel no CI"
+	@printf "  %-26s %s\n" "make production-credentials-check" "Confere token e projeto Vercel de producao no CI"
 	@printf "  %-26s %s\n" "make production-release" "Publica SHA aprovado e aguarda READY com smoke no CI"
 	@printf "  %-26s %s\n" "make test-sync-safety" "Valida refresh concorrente e preferencias offline"
 	@printf "  %-26s %s\n" "make bundle-report" "Mede JS bruto/gzip e service worker do build existente"
@@ -315,6 +319,7 @@ help:
 	@printf "  %-26s %s\n" "make supabase-prod-backup" "Gera backup logico de producao no CI"
 	@printf "  %-26s %s\n" "make supabase-prod-migrations-repair" "Repara historico remoto no CI"
 	@printf "  %-26s %s\n" "make supabase-prod-migrations-check" "Compara historicos local e remoto no CI"
+	@printf "  %-26s %s\n" "make supabase-prod-credentials-check" "Confere token, projeto e senha Supabase de producao no CI"
 	@printf "  %-26s %s\n" "make supabase-prod-db-dry-run" "Previsualiza migrations remotas no CI"
 	@printf "  %-26s %s\n" "make supabase-prod-db-push" "Aplica migrations remotas no CI"
 	@printf "  %-26s %s\n" "make clean" "Remove artefatos locais de build"
@@ -518,6 +523,9 @@ supabase-prod-migrations-repair: require-npm
 
 supabase-prod-migrations-check: require-npm
 	$(NPM) run supabase:prod:migrations:check
+
+supabase-prod-credentials-check: require-npm
+	$(NPM) run supabase:prod:credentials:check
 
 supabase-prod-db-dry-run: require-npm
 	$(NPM) run supabase:prod:db:dry-run

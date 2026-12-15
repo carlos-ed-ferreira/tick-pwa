@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 const workflow = 'supabase-migrations.yml';
 
-async function poll(read, accept, wait, attempts, interval, message) {
+export async function poll(read, accept, wait, attempts, interval, message) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const result = await read();
     if (accept(result)) return result;
@@ -27,7 +27,7 @@ async function confirmMain(sha, execute) {
   }
 }
 
-function listRuns(execute, workflowName, extraArgs, fields) {
+export function listRuns(execute, workflowName, extraArgs, fields) {
   return async () =>
     JSON.parse(
       await execute('gh', [

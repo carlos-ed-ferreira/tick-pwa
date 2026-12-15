@@ -158,6 +158,15 @@ try {
     process.exit(0);
   }
 
+  if (command === 'prod:credentials:check') {
+    ensureProductionCommandAllowed();
+    requireEnvVar('SUPABASE_DB_PASSWORD');
+    await ensureLinkedProject();
+    await executeSupabase(['migration', 'list', '--linked']);
+    console.log('Supabase credentials verified.');
+    process.exit(0);
+  }
+
   if (command === 'prod:db:dry-run') {
     ensureProductionCommandAllowed();
     await ensureLinkedProject();
@@ -266,6 +275,7 @@ Commands:
   prod:db:push     Apply production migrations on GitHub Actions only
   prod:migrations:repair  Remove superseded migration versions from remote history
   prod:migrations:check  Fail when production migration history differs from the repository
+  prod:credentials:check  Verify production Supabase token, project and database password on GitHub Actions only
   prod:types       Generate types from production on GitHub Actions only
   prod:backup      Create a logical production backup on GitHub Actions only
 

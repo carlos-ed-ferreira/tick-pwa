@@ -224,4 +224,28 @@ describe('production release safety', () => {
       }),
     ).rejects.toThrow('smoke failed');
   });
+
+  it('accepts the Vercel project only when it is linked to this repository', async () => {
+    const { confirmVercelProject } = await releaseModule();
+    const request = vi.fn(async () => ({
+      link: { type: 'github', repoId: 123 },
+    }));
+
+    await expect(
+      confirmVercelProject(configuration, request),
+    ).resolves.toBeUndefined();
+    expect(request).toHaveBeenCalledWith('/v9/projects/prj_test');
+
+    request.mockResolvedValue({ link: { type: 'github', repoId: 999 } });
+    await expect(confirmVercelProject(configuration, request)).rejects.toThrow(
+      'different repository',
+    );
+
+    request.mockRejectedValue(
+      new Error('Release provider request failed (403).'),
+    );
+    await expect(confirmVercelProject(configuration, request)).rejects.toThrow(
+      '403',
+    );
+  });
 });

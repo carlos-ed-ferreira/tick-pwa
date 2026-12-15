@@ -165,7 +165,7 @@ Os comandos de dependências, diagnóstico, backup e publicação estão nos run
 | Linguagem          | TypeScript 5, configuração `strict`                           |
 | Runtime            | Node.js `^20.19.0 \|\| >=22.12.0`                             |
 | Package manager    | npm, lockfile v3                                              |
-| Framework          | Next.js 16.4.4, App Router e React 19.2.4                     |
+| Framework          | Next.js 16.5.1, App Router e React 19.2.4                     |
 | UI                 | Tailwind CSS 4, Lucide e React Icons                          |
 | PWA                | Serwist 9                                                     |
 | Banco local        | IndexedDB com Dexie 4                                         |

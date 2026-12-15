@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_TICK_RELEASE: process.env.NEXT_PUBLIC_TICK_RELEASE ?? revision,
   },
   experimental: {
+    agentUpgrade: 'security',
     useTypeScriptCli: false,
   },
   reactStrictMode: true,
