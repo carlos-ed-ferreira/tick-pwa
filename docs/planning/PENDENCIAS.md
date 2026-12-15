@@ -155,13 +155,6 @@ assumir que um endpoint próprio é necessário ou autorizado.
 
 ## Dependências e manutenção
 
-### MAINT-01 — Revisar o override major de glob
-
-**P2 · revisão humana.** Origem: relatório de dependências.
-`glob@13.0.6` é sobrescrito por `14.0.3` para o consumidor Serwist.
-Registrar compatibilidade, justificativa e resultado da revisão; preservar
-build PWA e testes offline sem atualização destrutiva automática.
-
 ### MAINT-02 — Reavaliar advisories moderados de desenvolvimento
 
 **P3 · manutenção condicionada à auditoria atual.** Origem: relatório de
