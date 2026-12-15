@@ -320,13 +320,17 @@ test('navigates by day and applies a picked date at once', async ({ page }) => {
   await day.getByRole('button', { name: recurringLabels.chooseDate }).click();
 
   const picker = page.getByRole('dialog');
-  const nextMonthDay = picker.getByRole('button', { pressed: false }).filter({
-    hasText: /^15$/,
-  });
+  const selectedDay = await picker
+    .getByRole('button', { pressed: true })
+    .innerText();
+  const targetDay = selectedDay === '15' ? '16' : '15';
+  const targetDayButton = picker
+    .getByRole('button', { pressed: false })
+    .filter({ hasText: new RegExp(`^${targetDay}$`) });
 
-  await nextMonthDay.first().click();
+  await targetDayButton.first().click();
   await expect(picker).toBeHidden();
-  await expect(dateLabel).toContainText('15');
+  await expect(dateLabel).toContainText(targetDay);
 });
 
 test('asks how to apply a content change after answers exist', async ({
