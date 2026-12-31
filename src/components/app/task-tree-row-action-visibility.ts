@@ -87,17 +87,10 @@ export function isTaskTreeBulkActionVisible(
 
 export function hasTaskTreeMenuActions(
   preferences: TaskTreeRowActionPreferences,
+  renderExtraItem?: unknown,
 ) {
   return (
-    preferences.add === 'menu' ||
-    preferences.bold === 'menu' ||
-    preferences.category === 'menu' ||
-    preferences.clearCategory === 'menu' ||
-    preferences.delete === 'menu' ||
-    preferences.indent === 'menu' ||
-    preferences.moveDown === 'menu' ||
-    preferences.moveUp === 'menu' ||
-    preferences.outdent === 'menu' ||
-    preferences.priority === 'menu'
+    Boolean(renderExtraItem) ||
+    taskTreeRowPlacementActions.some((action) => preferences[action] === 'menu')
   );
 }

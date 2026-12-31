@@ -17,6 +17,7 @@ import {
   type Recurrence,
   type RecurrenceResponse,
 } from '@/lib/domain';
+import { RoutineImportAction } from './routine-import';
 import { useAppContext } from '@/providers';
 import { RecurrenceActionsMenu } from './recurrence-actions-menu';
 import { RecurringPillGroup } from './recurring-pill-group';
@@ -36,6 +37,7 @@ function RecurringManageActions({ onCreate }: { onCreate: () => void }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <RoutineImportAction />
       <CategoryManagerAction
         className={filledMediumPillControlClassName}
         surface="recurrence"

@@ -2,6 +2,7 @@ export * from './bulk-calendar-editor';
 export * from './calendar-import-dialog';
 export * from './calendar-import-parser';
 export * from './calendar-month';
+export * from './my-day';
 export * from './calendar-month-grid';
 export * from './calendar-month-sheet';
 export * from './calendar-week-strip';

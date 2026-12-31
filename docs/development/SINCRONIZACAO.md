@@ -90,10 +90,17 @@ as integrações automáticas ficam desligadas e uma allowlist remove identidade
 conteúdo funcional, tokens e payloads antes do fornecedor.
 
 O backend contém `apply_account_operation_batch` e recibos por conta e
-`operation_id`. O contrato aceita até 100 mutações de categoria, dia, tarefa,
-grupo de metas, meta, etapa, recorrência e resposta, deriva ownership do JWT, aplica compare-and-set
+`operation_id`. O contrato aceita até 100 mutações de área, categoria, dia, tarefa,
+grupo de metas, meta, etapa, recorrência, ajuste e resposta, deriva ownership do JWT, aplica compare-and-set
 por revisão e confirma o lote inteiro em uma transação. Cada chamada também
 descarta os recibos da própria conta com mais de sete dias.
+
+Campos novos em entidades existentes, como `area_id` e `execution`, distinguem
+ausência de valor nulo. O dispositivo que ainda não leu o campo não o envia, e o
+servidor preserva o valor gravado. O snapshot preenche o campo ausente mesmo
+quando a revisão não mudou, desde que a linha não tenha alteração pendente.
+Tabelas que ainda não existem no servidor são ignoradas no refresh para áreas,
+grupos de metas e recorrências.
 
 A estratégia de lotes usa Dexie e Supabase, sem outra fonte canônica. As
 contas fora da coorte continuam no caminho legado descrito acima. Consultas

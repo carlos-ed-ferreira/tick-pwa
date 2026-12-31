@@ -91,13 +91,7 @@ export function useAnchoredMenu<TTrigger extends HTMLElement>({
       );
     }
 
-    function handlePointerDown(event: PointerEvent) {
-      if (isOutside(event.target as Node)) {
-        closeMenu();
-      }
-    }
-
-    function handleFocusIn(event: FocusEvent) {
+    function handleOutsideEvent(event: Event) {
       if (isOutside(event.target as Node)) {
         closeMenu();
       }
@@ -108,6 +102,7 @@ export function useAnchoredMenu<TTrigger extends HTMLElement>({
         return;
       }
 
+      event.stopPropagation();
       closeMenu({ restoreFocus: true });
     }
 
@@ -119,16 +114,16 @@ export function useAnchoredMenu<TTrigger extends HTMLElement>({
       }
     }
 
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('focusin', handleFocusIn);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handleOutsideEvent);
+    document.addEventListener('focusin', handleOutsideEvent);
+    document.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('resize', updateMenuStyle);
     window.addEventListener('scroll', updateMenuStyle, true);
 
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('focusin', handleFocusIn);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handleOutsideEvent);
+      document.removeEventListener('focusin', handleOutsideEvent);
+      document.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', updateMenuStyle);
       window.removeEventListener('scroll', updateMenuStyle, true);
     };

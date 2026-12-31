@@ -1,9 +1,11 @@
+import { enPlanningDictionary } from './planning-en';
 import type { Dictionary } from './types';
 
 const confirmDeleteTask = 'Are you sure you want to delete this task?';
 const confirmDeleteStep = 'Are you sure you want to delete this step?';
 
 export const enDictionary = {
+  ...enPlanningDictionary,
   app: {
     name: 'Tick',
     localFirst: 'Local-first',
@@ -75,7 +77,7 @@ export const enDictionary = {
   },
   navigation: {
     home: 'Tick',
-    calendar: 'Daily Tasks',
+    calendar: 'My day',
     goals: 'Goals',
     recurring: 'Recurring',
     categories: 'Categories',
@@ -111,6 +113,8 @@ export const enDictionary = {
       'Paste a JSON payload with the days and tasks to import. Only "text" is required; time, priority and category are optional. Missing categories are created with the color you provide.',
     importDialogTitle: 'Import tasks from JSON',
     importEmptyPayload: 'The payload has no tasks to import.',
+    importInvalidArea:
+      '{path}: enter an area name on a main task, on the day or at the top of the file.',
     importInvalidCategory:
       '{path}: "category" must be an object with "name" and "color".',
     importInvalidChildren: '{path}: "children" must be an array.',

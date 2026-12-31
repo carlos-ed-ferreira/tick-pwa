@@ -25,6 +25,25 @@ export const ACCOUNT_PREFERENCE_KEYS = [
   CHECKLIST_COMPLETION_STATES_PREFERENCE_KEY,
   GOAL_STEP_COMPLETION_STATES_PREFERENCE_KEY,
 ] as const;
+export const AREA_BUSY_SLOTS_PREFERENCE_KEY = 'showOtherAreaCommitments';
+export const AREA_PREFERENCE_BASE_KEYS = [
+  CHECKLIST_VIEW_MODE_PREFERENCE_KEY,
+  TASK_TREE_ROW_ACTIONS_PREFERENCE_KEY,
+  CHECKLIST_COMPLETION_STATES_PREFERENCE_KEY,
+  AREA_BUSY_SLOTS_PREFERENCE_KEY,
+] as const;
+
+export type AreaPreferenceBaseKey = (typeof AREA_PREFERENCE_BASE_KEYS)[number];
+
+export function getAreaPreferenceKey(baseKey: string, areaId: string): string {
+  return `${baseKey}:${areaId}`;
+}
+
+function isAreaPreferenceKey(key: string): boolean {
+  return AREA_PREFERENCE_BASE_KEYS.some((baseKey) =>
+    key.startsWith(`${baseKey}:`),
+  );
+}
 
 export function getTaskTreeRowActionsPreferenceKey(
   surface: 'checklist_item' | 'goal_step',
@@ -162,7 +181,12 @@ export async function refreshAccountPreferences(
     preferences.map((preference) => [preference.key, preference.value]),
   );
 
-  for (const key of ACCOUNT_PREFERENCE_KEYS) {
+  const areaKeys = [
+    ...preferencesByKey.keys(),
+    ...[...baseline.keys()].map((key) => key.slice(scope.id.length + 1)),
+  ].filter(isAreaPreferenceKey);
+
+  for (const key of new Set([...ACCOUNT_PREFERENCE_KEYS, ...areaKeys])) {
     await db.transaction('rw', db.localPreferences, async () => {
       const current = await db.localPreferences.get(`${scope.id}:${key}`);
       const initial = baseline.get(`${scope.id}:${key}`);

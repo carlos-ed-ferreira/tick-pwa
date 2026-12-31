@@ -3,6 +3,7 @@ import { getSupabaseBrowserClient } from './client';
 import { toRemotePayload } from './entity-mappers';
 
 const accountOperationEntityTypes = new Set<SyncEntityType>([
+  'area',
   'categoryTag',
   'dailyEntry',
   'checklistItem',
@@ -10,6 +11,7 @@ const accountOperationEntityTypes = new Set<SyncEntityType>([
   'goal',
   'goalStep',
   'recurrence',
+  'recurrenceAdjustment',
   'recurrenceResponse',
 ]);
 

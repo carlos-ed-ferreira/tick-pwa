@@ -1,9 +1,11 @@
 import type {
   AppScopeId,
+  FlexibleRecurrencePlan,
   LocalDateString,
   Recurrence,
   RecurrenceContent,
   RecurrenceOccurrence,
+  RecurrenceProgram,
   RecurrenceQuantity,
   RecurrenceResponse,
   RecurrenceResponseStatus,
@@ -45,7 +47,7 @@ export function isCalendarDate(value: unknown): value is LocalDateString {
   );
 }
 
-function toDayNumber(date: LocalDateString): number {
+export function toDayNumber(date: LocalDateString): number {
   const [year, month, day] = parseDateParts(date);
 
   return Date.UTC(year, month - 1, day) / MILLISECONDS_PER_DAY;
@@ -205,7 +207,38 @@ export function matchesRule(
   }
 }
 
-function createRuleKey(rule: RecurrenceRule | null): string {
+function createPlanKey(plan: FlexibleRecurrencePlan): string {
+  return JSON.stringify([
+    plan.timesPerWeek,
+    plan.preferredWeekdays,
+    plan.alternativeOrder,
+    plan.groupName,
+    plan.countLabel,
+    Object.entries(plan.timing).sort(),
+    plan.alternatives.map((alternative) => [
+      alternative.id,
+      alternative.name,
+      createMeasureKey(alternative.measure),
+      alternative.children.map((child) => [
+        child.id,
+        child.parentId,
+        child.text,
+        child.bold,
+        child.priority,
+        child.sortRank,
+        createMeasureKey(child.measure),
+      ]),
+    ]),
+  ]);
+}
+
+function createMeasureKey(
+  measure: RecurrenceContent['measure'],
+): (number | string)[] | null {
+  return measure ? [measure.target, measure.unit] : null;
+}
+
+function createRuleKey(rule: RecurrenceProgram | null): string {
   if (!rule) {
     return 'paused';
   }
@@ -221,18 +254,44 @@ function createRuleKey(rule: RecurrenceRule | null): string {
       return 'monthly_last_day';
     case 'monthly_weekday':
       return `monthly_weekday:${rule.ordinal}:${rule.weekday}`;
+    case 'flexible':
+      return `flexible:${createPlanKey(rule)}`;
   }
+}
+
+function toFixedRule(rule: RecurrenceProgram | null): RecurrenceRule | null {
+  return rule?.kind === 'flexible' ? null : rule;
+}
+
+function toFlexiblePlan(
+  rule: RecurrenceProgram | null,
+): FlexibleRecurrencePlan | null {
+  return rule?.kind === 'flexible' ? rule : null;
 }
 
 export function getRuleAt(
   schedule: readonly RecurrenceScheduleSegment[],
   date: LocalDateString,
 ): RecurrenceRule | null {
+  return toFixedRule(getProgramAt(schedule, date));
+}
+
+export function getPlanAt(
+  schedule: readonly RecurrenceScheduleSegment[],
+  date: LocalDateString,
+): FlexibleRecurrencePlan | null {
+  return toFlexiblePlan(getProgramAt(schedule, date));
+}
+
+function getProgramAt(
+  schedule: readonly RecurrenceScheduleSegment[],
+  date: LocalDateString,
+): RecurrenceProgram | null {
   if (!Array.isArray(schedule)) {
     return null;
   }
 
-  let currentRule: RecurrenceRule | null = null;
+  let currentRule: RecurrenceProgram | null = null;
   let currentFrom = '';
 
   for (const segment of schedule as readonly RecurrenceScheduleSegment[]) {
@@ -250,14 +309,14 @@ export function getRuleAt(
 export function appendScheduleSegment(
   schedule: readonly RecurrenceScheduleSegment[],
   from: LocalDateString,
-  rule: RecurrenceRule | null,
+  rule: RecurrenceProgram | null,
 ): RecurrenceScheduleSegment[] {
-  const replacesSameDay = schedule.at(-1)?.from === from;
-  const previous = replacesSameDay ? schedule.slice(0, -1) : [...schedule];
+  const previous = schedule.filter((segment) => (segment.from ?? '') < from);
+  const replacesSegments = previous.length < schedule.length;
   const lastSegment = previous.at(-1);
 
   if (lastSegment && createRuleKey(lastSegment.rule) === createRuleKey(rule)) {
-    return replacesSameDay
+    return replacesSegments
       ? previous
       : (schedule as RecurrenceScheduleSegment[]);
   }
@@ -274,6 +333,18 @@ export function isRecurrencePaused(
 export function getLatestRule(
   schedule: readonly RecurrenceScheduleSegment[],
 ): RecurrenceRule | null {
+  return toFixedRule(getLatestProgram(schedule));
+}
+
+export function getLatestPlan(
+  schedule: readonly RecurrenceScheduleSegment[],
+): FlexibleRecurrencePlan | null {
+  return toFlexiblePlan(getLatestProgram(schedule));
+}
+
+export function getLatestProgram(
+  schedule: readonly RecurrenceScheduleSegment[],
+): RecurrenceProgram | null {
   if (!Array.isArray(schedule)) {
     return null;
   }
@@ -289,6 +360,15 @@ export function pauseSchedule(
   schedule: readonly RecurrenceScheduleSegment[],
   from: LocalDateString,
 ): RecurrenceScheduleSegment[] {
+  const lastSegment = schedule.at(-1);
+
+  if (lastSegment?.rule && lastSegment.from && lastSegment.from > from) {
+    return [
+      ...appendScheduleSegment(schedule, from, lastSegment.rule),
+      { from: lastSegment.from, rule: null },
+    ];
+  }
+
   return appendScheduleSegment(schedule, from, null);
 }
 
@@ -296,7 +376,7 @@ export function resumeSchedule(
   schedule: readonly RecurrenceScheduleSegment[],
   from: LocalDateString,
 ): RecurrenceScheduleSegment[] {
-  const latestRule = getLatestRule(schedule);
+  const latestRule = getLatestProgram(schedule);
 
   return latestRule
     ? appendScheduleSegment(schedule, from, latestRule)
@@ -390,6 +470,26 @@ function collectChildAnswers(responses: readonly RecurrenceResponse[]): {
   return { childQuantities, childStatuses };
 }
 
+function belongsToFlexiblePlan(
+  recurrence: Recurrence,
+  date: LocalDateString,
+  rootResponse: RecurrenceResponse | undefined,
+): boolean {
+  return (
+    Boolean(rootResponse?.execution) ||
+    getPlanAt(recurrence.schedule, date) !== null
+  );
+}
+
+function isScheduledByRule(
+  recurrence: Recurrence,
+  date: LocalDateString,
+): boolean {
+  const rule = getRuleAt(recurrence.schedule, date);
+
+  return rule !== null && matchesRule(rule, date);
+}
+
 export function getOccurrencesForDate({
   date,
   recurrences,
@@ -414,10 +514,11 @@ export function getOccurrencesForDate({
         (response) => response.itemId === null,
       );
       const status = rootResponse?.status ?? null;
-      const rule = getRuleAt(recurrence.schedule, date);
-      const isScheduled = rule !== null && matchesRule(rule, date);
 
-      if (!isScheduled && status === null) {
+      if (
+        belongsToFlexiblePlan(recurrence, date, rootResponse) ||
+        (status === null && !isScheduledByRule(recurrence, date))
+      ) {
         return [];
       }
 
@@ -443,6 +544,18 @@ export function canRespondOnDate(
   today: LocalDateString,
 ): boolean {
   return isCalendarDate(date) && date <= today;
+}
+
+export function buildRecurrenceAdjustmentId({
+  plannedDate,
+  recurrenceId,
+  scopeId,
+}: {
+  plannedDate: LocalDateString;
+  recurrenceId: string;
+  scopeId: AppScopeId;
+}): string {
+  return `ra:${scopeId}:${recurrenceId}:${plannedDate}`;
 }
 
 export function buildRecurrenceResponseId({

@@ -1,12 +1,30 @@
-# Tarefas do dia
+# Meu dia
 
 [Apresentação do Tick](../../README.md) · [Categorias e preferências](CATEGORIAS-E-PREFERENCIAS.md) · [Importação JSON](IMPORTACAO-DE-TAREFAS.md)
 
-## Escolher o dia
+## Dia e Calendário
 
-Abra **Tarefas do dia**. No computador, navegue pelo mês e escolha uma data. No celular, a faixa semanal mantém o dia selecionado visível; use o controle de calendário para abrir o mês. As células mais apagadas pertencem ao mês anterior ou seguinte.
+**Meu dia** é a tela inicial e abre as tarefas de hoje. No computador, alterne entre **Dia** e **Calendário** no topo da tela.
+
+- **Dia:** use as setas para mudar de data, ou clique na data para escolher outra. **Ir para hoje** volta ao dia atual. A coluna ao lado mostra as rotinas e as atividades recorrentes da data e, dentro de uma área, as próximas tarefas. Recolha essa coluna para dar toda a largura às tarefas.
+- **Calendário:** um clique em uma data abre a prévia ao lado do mês. Nela você marca tarefas, registra rotinas e adiciona uma tarefa rápida. Clique em outras datas para continuar consultando. Esc ou o botão de fechar devolve a largura ao mês. **Abrir dia completo**, ou um clique duplo na data, leva à visualização do dia.
+
+No celular, a faixa semanal mantém o dia selecionado visível; use o controle de calendário para abrir o mês. As células mais apagadas pertencem ao mês anterior ou seguinte.
 
 As contagens e os indicadores mostram o progresso das tarefas de cada dia, considerando os estados de marcação configurados.
+
+## Áreas
+
+O seletor **Tudo, Pessoal, Trabalho e Estudos** filtra tarefas, categorias, rotinas e contagens sem mudar a data. Tudo reúne as áreas ativas e os itens sem área.
+
+- Uma tarefa criada dentro de uma área pertence a ela. Em Tudo, escolha a área na própria linha; o Tick sugere a última usada.
+- Para trocar a área, use o ícone da linha, as opções extras ou, com várias tarefas selecionadas, a ação **Área**. Se a categoria for de outra área, o Tick usa a de mesmo nome no destino ou a remove, e avisa.
+- **Configurar áreas**, ao lado do seletor, cria, renomeia, ordena, oculta e mostra áreas. Ocultar não apaga nada. **Ver itens sem área** ajuda a organizar o que foi criado antes.
+- Em uma área específica, a preferência **Horários ocupados em outras áreas** mostra somente os horários, sem título nem categoria. Ela começa desligada.
+
+## Rotinas e recorrentes no dia
+
+As atividades de [Recorrentes](RECORRENTES.md) podem ser registradas aqui: é o mesmo registro nas duas telas. Elas não viram tarefas nem entram nas contagens do calendário. No celular, use a tela Recorrentes.
 
 ## Criar tarefas e subtarefas
 

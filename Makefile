@@ -14,7 +14,7 @@ test-e2e-container: e2e-container-prepare
 test-e2e-account-container: e2e-container-prepare
 	$(E2E_CONTAINER) make test-e2e-account
 
-.PHONY: help require-npm require-free-e2e-port install install-ci add-dependency update-dependency dev build start lint typecheck test test-file test-telemetry test-backup test-account-operations test-account-persistence test-e2e test-e2e-reuse test-e2e-mobile test-e2e-offline test-e2e-account test-e2e-browsers format format-check check audit-prod deps-tree publish clean benchmark-account-rpc backup-encrypt backup-restore supabase-start supabase-start-db supabase-stop supabase-status supabase-reset supabase-diff supabase-diff-check supabase-migration-diff supabase-lint supabase-test-db supabase-types-local supabase-prod-backup supabase-prod-migrations-repair supabase-prod-migrations-check supabase-prod-credentials-check supabase-prod-db-dry-run supabase-prod-db-push
+.PHONY: help require-npm require-free-e2e-port install install-ci add-dependency update-dependency dev build start lint typecheck test test-file test-telemetry test-backup test-account-operations test-account-persistence test-e2e test-e2e-reuse test-e2e-mobile test-e2e-offline test-e2e-account test-e2e-browsers format format-file format-check check audit-prod deps-tree publish clean benchmark-account-rpc backup-encrypt backup-restore supabase-start supabase-start-db supabase-stop supabase-status supabase-reset supabase-diff supabase-diff-check supabase-migration-diff supabase-lint supabase-test-db supabase-types-local supabase-prod-backup supabase-prod-migrations-repair supabase-prod-migrations-check supabase-prod-credentials-check supabase-prod-db-dry-run supabase-prod-db-push
 .DEFAULT_GOAL := help
 
 .PHONY: coverage-check coverage-baseline
@@ -295,6 +295,7 @@ help:
 	@printf "  %-26s %s\n" "make e2e-container-prepare" "Prepara a imagem dos testes E2E"
 	@printf "  %-26s %s\n" "make test-e2e-account-container" "Roda E2E autenticado na imagem oficial"
 	@printf "  %-26s %s\n" "make format" "Formata o codigo com Prettier"
+	@printf "  %-26s %s\n" "make format-file files=<arquivos>" "Formata somente os arquivos indicados"
 	@printf "  %-26s %s\n" "make format-check" "Verifica formatacao com Prettier"
 	@printf "  %-26s %s\n" "make check" "Roda typecheck, lint, testes, format-check e build"
 	@printf "  %-26s %s\n" "make audit-prod" "Audita vulnerabilidades de producao"
@@ -435,6 +436,10 @@ test-e2e-browsers: require-npm
 
 format: require-npm
 	$(NPM) run format
+
+format-file: require-npm
+	@test -n "$(files)" || { echo 'Use: make format-file files="src/<arquivo>.ts"'; exit 1; }
+	$(NPM) run format:file -- $(files)
 
 format-check: require-npm
 	$(NPM) run format:check

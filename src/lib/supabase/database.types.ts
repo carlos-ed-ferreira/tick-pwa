@@ -54,8 +54,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      areas: {
+        Row: {
+          builtin_key: string | null;
+          client_updated_at: string;
+          created_at: string;
+          deleted_at: string | null;
+          enabled: boolean;
+          icon: string;
+          id: string;
+          name: string;
+          position: string;
+          revision: number;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          builtin_key?: string | null;
+          client_updated_at?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          enabled?: boolean;
+          icon: string;
+          id: string;
+          name?: string;
+          position: string;
+          revision?: number;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          builtin_key?: string | null;
+          client_updated_at?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          enabled?: boolean;
+          icon?: string;
+          id?: string;
+          name?: string;
+          position?: string;
+          revision?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       category_tags: {
         Row: {
+          area_id: string | null;
           client_updated_at: string;
           color_hex: string;
           created_at: string;
@@ -70,6 +116,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          area_id?: string | null;
           client_updated_at?: string;
           color_hex: string;
           created_at?: string;
@@ -84,6 +131,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          area_id?: string | null;
           client_updated_at?: string;
           color_hex?: string;
           created_at?: string;
@@ -101,6 +149,7 @@ export type Database = {
       };
       checklist_items: {
         Row: {
+          area_id: string | null;
           bold: boolean;
           category_tag_id: string | null;
           checked: boolean;
@@ -122,6 +171,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          area_id?: string | null;
           bold?: boolean;
           category_tag_id?: string | null;
           checked?: boolean;
@@ -143,6 +193,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          area_id?: string | null;
           bold?: boolean;
           category_tag_id?: string | null;
           checked?: boolean;
@@ -463,12 +514,72 @@ export type Database = {
         };
         Relationships: [];
       };
+      recurrence_adjustments: {
+        Row: {
+          alternative_id: string | null;
+          client_updated_at: string;
+          created_at: string;
+          deleted_at: string | null;
+          extra: boolean;
+          id: string;
+          moved_to: string | null;
+          planned_date: string;
+          recurrence_id: string;
+          revision: number;
+          skipped: boolean;
+          timing: Json | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          alternative_id?: string | null;
+          client_updated_at?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          extra?: boolean;
+          id: string;
+          moved_to?: string | null;
+          planned_date: string;
+          recurrence_id: string;
+          revision?: number;
+          skipped?: boolean;
+          timing?: Json | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          alternative_id?: string | null;
+          client_updated_at?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          extra?: boolean;
+          id?: string;
+          moved_to?: string | null;
+          planned_date?: string;
+          recurrence_id?: string;
+          revision?: number;
+          skipped?: boolean;
+          timing?: Json | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'recurrence_adjustments_recurrence_fkey';
+            columns: ['recurrence_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'recurrences';
+            referencedColumns: ['id', 'user_id'];
+          },
+        ];
+      };
       recurrence_responses: {
         Row: {
           client_updated_at: string;
           created_at: string;
           date: string;
           deleted_at: string | null;
+          execution: Json | null;
           id: string;
           item_id: string | null;
           quantity: number | null;
@@ -485,6 +596,7 @@ export type Database = {
           created_at?: string;
           date: string;
           deleted_at?: string | null;
+          execution?: Json | null;
           id: string;
           item_id?: string | null;
           quantity?: number | null;
@@ -501,6 +613,7 @@ export type Database = {
           created_at?: string;
           date?: string;
           deleted_at?: string | null;
+          execution?: Json | null;
           id?: string;
           item_id?: string | null;
           quantity?: number | null;
@@ -524,6 +637,7 @@ export type Database = {
       };
       recurrences: {
         Row: {
+          area_id: string | null;
           bold: boolean;
           category_tag_id: string | null;
           children: Json;
@@ -541,6 +655,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          area_id?: string | null;
           bold?: boolean;
           category_tag_id?: string | null;
           children?: Json;
@@ -558,6 +673,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          area_id?: string | null;
           bold?: boolean;
           category_tag_id?: string | null;
           children?: Json;

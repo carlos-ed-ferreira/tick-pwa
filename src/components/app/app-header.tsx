@@ -58,7 +58,7 @@ export function AppHeader({ activeSection }: { activeSection: AppSection }) {
             {dictionary.navigation.recurring}
           </Link>
           <Link
-            href="/calendar"
+            href="/calendar?view=day"
             aria-current={activeSection === 'calendar' ? 'page' : undefined}
             className={
               activeSection === 'calendar'

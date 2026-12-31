@@ -1,5 +1,8 @@
 import type {
   AppScope,
+  Area,
+  AreaMember,
+  BuiltinAreaKey,
   CategoryTag,
   CategoryTagSurface,
   ChecklistItem,
@@ -9,17 +12,22 @@ import type {
   GoalGroup,
   GoalStep,
   Recurrence,
+  RecurrenceAdjustment,
+  RecurrenceExecution,
   RecurrenceMeasure,
   RecurrenceQuantity,
   RecurrenceResponse,
+  RecurrenceTiming,
   SyncEntityType,
 } from '@/lib/domain';
 import {
+  isValidRecurrenceTiming,
   normalizeTaskCompletionValues,
   validateRecurrenceMeasure,
 } from '@/lib/domain';
 
 export type RemoteEntityTable =
+  | 'areas'
   | 'category_tags'
   | 'daily_entries'
   | 'checklist_items'
@@ -27,6 +35,7 @@ export type RemoteEntityTable =
   | 'goals'
   | 'goal_steps'
   | 'recurrences'
+  | 'recurrence_adjustments'
   | 'recurrence_responses';
 
 interface RemoteBaseRow {
@@ -39,7 +48,16 @@ interface RemoteBaseRow {
   revision: number;
 }
 
+export interface RemoteArea extends RemoteBaseRow {
+  builtin_key: string | null;
+  name: string;
+  icon: string;
+  position: string;
+  enabled: boolean;
+}
+
 export interface RemoteCategoryTag extends RemoteBaseRow {
+  area_id?: string | null;
   name: string;
   color_hex: string;
   position: string;
@@ -57,6 +75,7 @@ export interface RemoteDailyEntry extends RemoteBaseRow {
 }
 
 export interface RemoteChecklistItem extends RemoteBaseRow {
+  area_id?: string | null;
   daily_entry_id: string;
   parent_id: string | null;
   text: string;
@@ -102,6 +121,7 @@ export interface RemoteGoalStep extends RemoteBaseRow {
 }
 
 export type RemoteRow =
+  | RemoteArea
   | RemoteCategoryTag
   | RemoteDailyEntry
   | RemoteChecklistItem
@@ -109,9 +129,11 @@ export type RemoteRow =
   | RemoteGoal
   | RemoteGoalStep
   | RemoteRecurrence
+  | RemoteRecurrenceAdjustment
   | RemoteRecurrenceResponse;
 
 export interface RemoteRecurrence extends RemoteBaseRow {
+  area_id?: string | null;
   category_tag_id: string | null;
   text: string;
   bold: boolean;
@@ -122,6 +144,16 @@ export interface RemoteRecurrence extends RemoteBaseRow {
   measure?: unknown;
 }
 
+export interface RemoteRecurrenceAdjustment extends RemoteBaseRow {
+  recurrence_id: string;
+  planned_date: string;
+  moved_to: string | null;
+  alternative_id: string | null;
+  timing: unknown;
+  skipped: boolean;
+  extra: boolean;
+}
+
 export interface RemoteRecurrenceResponse extends RemoteBaseRow {
   recurrence_id: string;
   date: string;
@@ -130,9 +162,11 @@ export interface RemoteRecurrenceResponse extends RemoteBaseRow {
   quantity?: number | string | null;
   target?: number | string | null;
   unit?: string | null;
+  execution?: unknown;
 }
 
 const remoteTableNames: Record<SyncEntityType, RemoteEntityTable> = {
+  area: 'areas',
   categoryTag: 'category_tags',
   dailyEntry: 'daily_entries',
   checklistItem: 'checklist_items',
@@ -140,6 +174,7 @@ const remoteTableNames: Record<SyncEntityType, RemoteEntityTable> = {
   goal: 'goals',
   goalStep: 'goal_steps',
   recurrence: 'recurrences',
+  recurrenceAdjustment: 'recurrence_adjustments',
   recurrenceResponse: 'recurrence_responses',
 };
 
@@ -161,6 +196,7 @@ function serializeBaseEntity(scope: AppScope, entity: RemoteLocalEntity) {
 }
 
 type RemoteLocalEntity =
+  | Area
   | CategoryTag
   | DailyEntry
   | ChecklistItem
@@ -168,6 +204,7 @@ type RemoteLocalEntity =
   | Goal
   | GoalStep
   | Recurrence
+  | RecurrenceAdjustment
   | RecurrenceResponse;
 
 function parseCategorySummaries(value: unknown): DailyEntryCategorySummary[] {
@@ -202,6 +239,19 @@ type RemoteSerializer<TEntity> = (
   entity: TEntity,
 ) => Record<string, unknown>;
 
+function serializeAreaReference({ areaId }: AreaMember) {
+  return areaId === undefined ? {} : { area_id: areaId };
+}
+
+const serializeArea: RemoteSerializer<Area> = (scope, area) => ({
+  ...serializeBaseEntity(scope, area),
+  builtin_key: area.builtinKey,
+  name: area.name,
+  icon: area.icon,
+  position: area.position,
+  enabled: area.enabled,
+});
+
 const serializeCategoryTag: RemoteSerializer<CategoryTag> = (
   scope,
   categoryTag,
@@ -215,6 +265,7 @@ const serializeCategoryTag: RemoteSerializer<CategoryTag> = (
 
   return {
     ...serializeBaseEntity(scope, categoryTag),
+    ...serializeAreaReference(categoryTag),
     name: categoryTag.name,
     color_hex: categoryTag.colorHex,
     position: categoryTag.position,
@@ -238,6 +289,7 @@ const serializeChecklistItem: RemoteSerializer<ChecklistItem> = (
   item,
 ) => ({
   ...serializeBaseEntity(scope, item),
+  ...serializeAreaReference(item),
   daily_entry_id: item.dailyEntryId,
   parent_id: item.parentId,
   text: item.text,
@@ -290,6 +342,7 @@ const serializeRecurrence: RemoteSerializer<Recurrence> = (
   recurrence,
 ) => ({
   ...serializeBaseEntity(scope, recurrence),
+  ...serializeAreaReference(recurrence),
   category_tag_id: recurrence.categoryTagId,
   text: recurrence.text,
   bold: recurrence.bold,
@@ -298,6 +351,20 @@ const serializeRecurrence: RemoteSerializer<Recurrence> = (
   schedule: recurrence.schedule,
   content_history: recurrence.contentHistory,
   measure: recurrence.measure ?? null,
+});
+
+const serializeRecurrenceAdjustment: RemoteSerializer<RecurrenceAdjustment> = (
+  scope,
+  adjustment,
+) => ({
+  ...serializeBaseEntity(scope, adjustment),
+  recurrence_id: adjustment.recurrenceId,
+  planned_date: adjustment.plannedDate,
+  moved_to: adjustment.movedTo,
+  alternative_id: adjustment.alternativeId,
+  timing: adjustment.timing,
+  skipped: adjustment.skipped,
+  extra: adjustment.extra,
 });
 
 const serializeRecurrenceResponse: RemoteSerializer<RecurrenceResponse> = (
@@ -312,9 +379,13 @@ const serializeRecurrenceResponse: RemoteSerializer<RecurrenceResponse> = (
   quantity: response.quantity?.value ?? null,
   target: response.quantity?.target ?? null,
   unit: response.quantity?.unit ?? null,
+  ...(response.execution === undefined
+    ? {}
+    : { execution: response.execution }),
 });
 
 const remoteSerializers: Record<SyncEntityType, RemoteSerializer<never>> = {
+  area: serializeArea,
   categoryTag: serializeCategoryTag,
   dailyEntry: serializeDailyEntry,
   checklistItem: serializeChecklistItem,
@@ -322,6 +393,7 @@ const remoteSerializers: Record<SyncEntityType, RemoteSerializer<never>> = {
   goal: serializeGoal,
   goalStep: serializeGoalStep,
   recurrence: serializeRecurrence,
+  recurrenceAdjustment: serializeRecurrenceAdjustment,
   recurrenceResponse: serializeRecurrenceResponse,
 };
 
@@ -346,6 +418,23 @@ function baseFromRemote(scope: AppScope, row: RemoteBaseRow) {
   };
 }
 
+const builtinAreaKeys = new Set<string>(['personal', 'work', 'studies']);
+
+function isBuiltinAreaKey(value: string | null): value is BuiltinAreaKey {
+  return value !== null && builtinAreaKeys.has(value);
+}
+
+export function areaFromRemote(scope: AppScope, row: RemoteArea): Area {
+  return {
+    ...baseFromRemote(scope, row),
+    builtinKey: isBuiltinAreaKey(row.builtin_key) ? row.builtin_key : null,
+    name: row.name,
+    icon: row.icon,
+    position: row.position,
+    enabled: row.enabled,
+  };
+}
+
 export function categoryTagFromRemote(
   scope: AppScope,
   row: RemoteCategoryTag,
@@ -357,6 +446,7 @@ export function categoryTagFromRemote(
     position: row.position,
     surface: row.surface,
     useOwnName: row.use_own_name,
+    areaId: row.area_id,
   };
 }
 
@@ -397,6 +487,7 @@ export function checklistItemFromRemote(
   return {
     ...baseFromRemote(scope, row),
     dailyEntryId: row.daily_entry_id,
+    areaId: row.area_id,
     parentId: row.parent_id,
     text: row.text,
     scheduledTime: row.scheduled_time ?? null,
@@ -468,6 +559,7 @@ export function recurrenceFromRemote(
 ): Recurrence {
   return {
     ...baseFromRemote(scope, row),
+    areaId: row.area_id,
     categoryTagId: row.category_tag_id,
     text: row.text,
     bold: row.bold,
@@ -477,6 +569,36 @@ export function recurrenceFromRemote(
     contentHistory: toArray(row.content_history),
     measure: toMeasure(row.measure),
   };
+}
+
+function toTiming(value: unknown): RecurrenceTiming | null {
+  return isValidRecurrenceTiming(value as RecurrenceTiming)
+    ? (value as RecurrenceTiming)
+    : null;
+}
+
+export function recurrenceAdjustmentFromRemote(
+  scope: AppScope,
+  row: RemoteRecurrenceAdjustment,
+): RecurrenceAdjustment {
+  return {
+    ...baseFromRemote(scope, row),
+    recurrenceId: row.recurrence_id,
+    plannedDate: row.planned_date as RecurrenceAdjustment['plannedDate'],
+    movedTo: row.moved_to as RecurrenceAdjustment['movedTo'],
+    alternativeId: row.alternative_id,
+    timing: toTiming(row.timing),
+    skipped: row.skipped,
+    extra: row.extra,
+  };
+}
+
+function toExecution(value: unknown): RecurrenceExecution | null | undefined {
+  if (value === undefined || typeof value !== 'object') {
+    return undefined;
+  }
+
+  return value as RecurrenceExecution | null;
 }
 
 export function recurrenceResponseFromRemote(
@@ -490,6 +612,7 @@ export function recurrenceResponseFromRemote(
     itemId: row.item_id,
     status: row.status as RecurrenceResponse['status'],
     quantity: toQuantity(row),
+    execution: toExecution(row.execution),
   };
 }
 
@@ -516,4 +639,27 @@ export function goalStepFromRemote(
     scheduledDate: (row.scheduled_date as GoalStep['scheduledDate']) ?? null,
     sortRank: row.sort_rank,
   };
+}
+
+type RemoteDeserializer = (scope: AppScope, row: never) => RemoteLocalEntity;
+
+const remoteDeserializers: Record<SyncEntityType, RemoteDeserializer> = {
+  area: areaFromRemote,
+  categoryTag: categoryTagFromRemote,
+  dailyEntry: dailyEntryFromRemote,
+  checklistItem: checklistItemFromRemote,
+  goalGroup: goalGroupFromRemote,
+  goal: goalFromRemote,
+  goalStep: goalStepFromRemote,
+  recurrence: recurrenceFromRemote,
+  recurrenceAdjustment: recurrenceAdjustmentFromRemote,
+  recurrenceResponse: recurrenceResponseFromRemote,
+};
+
+export function entityFromRemote(
+  scope: AppScope,
+  entityType: SyncEntityType,
+  row: RemoteRow,
+): RemoteLocalEntity {
+  return remoteDeserializers[entityType](scope, row as never);
 }

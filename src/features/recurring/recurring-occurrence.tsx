@@ -46,7 +46,7 @@ export type RecurringQuantityHandler = (
 
 type RowAnswerHandler = (status: RecurrenceResponseStatus | null) => void;
 
-function AnswerButton({
+export function AnswerButton({
   canAnswer,
   label,
   name,

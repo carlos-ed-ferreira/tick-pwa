@@ -288,6 +288,7 @@ describe('calendar import commands', () => {
       dates: [],
       createdCategoryCount: 0,
       itemCount: 0,
+      unresolvedAreaNames: [],
     });
     expect(
       await db.dailyEntries.where('scopeId').equals(scope.id).count(),

@@ -2,6 +2,7 @@ import Dexie, { type Table, type Transaction } from 'dexie';
 import type {
   CategoryTag,
   AccountOperationOutboxItem,
+  Area,
   ChecklistItem,
   DailyEntry,
   Goal,
@@ -9,6 +10,7 @@ import type {
   GoalStep,
   LocalPreference,
   Recurrence,
+  RecurrenceAdjustment,
   RecurrenceResponse,
   SyncCursor,
   SyncOutboxItem,
@@ -558,6 +560,8 @@ export class TickDatabase extends Dexie {
   goalGroups!: Table<GoalGroup, string>;
   recurrences!: Table<Recurrence, string>;
   recurrenceResponses!: Table<RecurrenceResponse, string>;
+  areas!: Table<Area, string>;
+  recurrenceAdjustments!: Table<RecurrenceAdjustment, string>;
   localPreferences!: Table<LocalPreference, string>;
   syncOutbox!: Table<AccountOperationOutboxItem, string>;
 
@@ -1087,6 +1091,12 @@ export class TickDatabase extends Dexie {
       recurrences: 'id, scopeId, updatedAt, deletedAt, [scopeId+updatedAt]',
       recurrenceResponses:
         'id, scopeId, recurrenceId, date, updatedAt, deletedAt, [scopeId+recurrenceId], [scopeId+date], [scopeId+updatedAt]',
+    });
+
+    this.version(20).stores({
+      areas: 'id, scopeId, updatedAt, deletedAt, [scopeId+updatedAt]',
+      recurrenceAdjustments:
+        'id, scopeId, recurrenceId, updatedAt, deletedAt, [scopeId+recurrenceId], [scopeId+updatedAt]',
     });
 
     this.categoryTags = this.table('colorTags');

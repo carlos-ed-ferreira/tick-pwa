@@ -1,3 +1,5 @@
+export * from './anchored-menu';
+export type { RenderExtraMenuItem } from './task-tree-extra-menu-item';
 export * from './app-header';
 export * from '@/components/ui';
 export * from './language-switcher';

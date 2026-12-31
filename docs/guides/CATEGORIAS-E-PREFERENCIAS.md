@@ -1,10 +1,12 @@
 # Categorias e preferências
 
-[Apresentação do Tick](../../README.md) · [Tarefas do dia](TAREFAS-DO-DIA.md) · [Metas](METAS.md)
+[Apresentação do Tick](../../README.md) · [Meu dia](TAREFAS-DO-DIA.md) · [Metas](METAS.md)
 
 ## Categorias por contexto
 
-Abra **Categorias** na área que deseja organizar. Tarefas do dia, grupos de metas, metas, etapas e recorrentes têm categorias independentes. Criar ou atribuir uma categoria em uma área não modifica automaticamente as outras.
+Abra **Categorias** na tela que deseja organizar. Tarefas, grupos de metas, metas, etapas e recorrentes têm categorias independentes. Criar ou atribuir uma categoria em uma tela não modifica automaticamente as outras.
+
+Em tarefas e recorrentes, cada categoria pode pertencer a uma área ou valer para todas as áreas. Uma área só oferece as próprias categorias e as que valem para todas.
 
 Crie o nome e escolha a cor; depois atribua a categoria pelas ações do item. Use a ação de remover categoria para deixar o item sem marcador. Cores identificam categorias e não representam, por si, sucesso, erro ou conclusão.
 
@@ -20,7 +22,7 @@ Nas preferências de tarefas ou etapas, escolha **Lista única** para ver os ite
 
 Abra o botão de preferências junto de **Adicionar tarefa** ou **Adicionar etapa**. Para cada ação, escolha se aparece diretamente na linha, nas opções extras ou fica oculta. No toque, a composição usa o menu da linha para preservar o espaço de leitura.
 
-Configure também os níveis de marcação e o estado ignorado. As preferências pertencem ao contexto selecionado; a opção de aplicar também à outra superfície é explícita. **Restaurar padrão** repõe as escolhas padrão do modal.
+Configure também os níveis de marcação e o estado ignorado. As preferências pertencem ao contexto selecionado e, dentro de uma área, valem para ela; uma área sem escolhas próprias usa as preferências gerais; a opção de aplicar também à outra superfície é explícita. **Restaurar padrão** repõe as escolhas padrão do modal.
 
 <table>
   <tr>

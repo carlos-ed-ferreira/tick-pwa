@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @custom-variant touch (@media (pointer: coarse) and (max-width: 899.98px));
+@custom-variant short (@media (min-width: 1024px) and (max-height: 820px));
 
 :root {
   color-scheme: dark;
@@ -407,6 +408,50 @@ body {
       color 180ms ease,
       box-shadow 180ms ease,
       transform 180ms ease;
+  }
+
+  .calendar-preview {
+    animation: calendar-preview-in 180ms ease;
+  }
+
+  @keyframes calendar-preview-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .calendar-preview-slot {
+      flex-shrink: 0;
+      overflow: hidden;
+      transition: width 180ms ease;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .calendar-preview {
+      animation: none;
+    }
+
+    .calendar-preview-slot {
+      transition: none;
+    }
+  }
+
+  .calendar-split .calendar-day-grid > :last-child {
+    border-bottom-right-radius: 0;
+  }
+
+  @media (min-width: 1024px) and (max-height: 820px) {
+    .calendar-day-cell {
+      position: relative;
+      padding: 0.35rem 0.6rem;
+    }
+
+    .calendar-day-number {
+      position: absolute;
+    }
   }
 
   .calendar-chip {

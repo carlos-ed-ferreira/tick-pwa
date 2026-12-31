@@ -10,8 +10,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useMemo, useState } from 'react';
 import {
   BottomSheet,
   BottomSheetAction,
@@ -21,29 +20,39 @@ import {
   filledControlNeutralClassName,
   IconButton,
 } from '@/components/ui';
+import { useAreas } from '@/features/areas';
 import { useCategoryTags } from '@/features/categories';
 import { BulkCalendarEditor } from '@/features/calendar/bulk-calendar-editor';
 import { CalendarImportDialog } from '@/features/calendar/calendar-import-dialog';
 import { DayDetail } from '@/features/day-editor';
 import { useMonthDayPreviews } from '@/features/calendar/use-month-day-previews';
-import type { DailyEntry, LocalDateString } from '@/lib/domain';
+import {
+  ALL_AREAS_FILTER,
+  type AreaFilter,
+  type DailyEntry,
+  type LocalDateString,
+  type TaskSummary,
+} from '@/lib/domain';
 import { formatMonthLabel } from '@/lib/i18n';
 import {
   createLocalDateKey,
   createMonthGrid,
   getTodayKey,
-  isLocalDateString,
   parseLocalDateKey,
 } from '@/lib/time';
-import { useCoarsePointer } from '@/hooks/use-coarse-pointer';
 import { useTouchComposition } from '@/hooks/use-touch-composition';
 import { useAppContext } from '@/providers';
-import { CalendarMonthGrid } from './calendar-month-grid';
+import { CalendarMonthBody } from './calendar-month-body';
 import { CalendarMonthSheet } from './calendar-month-sheet';
 import { CalendarWeekView } from './calendar-week-view';
+import { MyDayToolbar } from './day-view-switch';
 import { useCalendarSelectedDay } from './use-calendar-selected-day';
 import { useMonthEntries } from './use-month-entries';
 import { useCalendarVisibleMonth } from './use-calendar-visible-month';
+import { useMonthStripScroll } from './use-month-strip-scroll';
+import { useMyDayLocation } from './use-my-day-location';
+
+const selectedCellSelector = '.calendar-day-cell[aria-pressed="true"]';
 
 function createMonthLabelDate(monthDate: LocalDateString): Date {
   const parsedDate = parseLocalDateKey(monthDate);
@@ -84,28 +93,23 @@ function formatPeriodLabel(label: string): string {
   return label ? label.charAt(0).toLocaleUpperCase() + label.slice(1) : label;
 }
 
-function entriesByDate(
+function summarizeEntries(
   entries: DailyEntry[],
+  summaries: Map<LocalDateString, TaskSummary>,
+  filter: AreaFilter,
 ): Map<LocalDateString, DailyEntry> {
-  return new Map(entries.map((entry) => [entry.date, entry]));
+  return new Map(
+    entries
+      .filter(({ date }) => filter === ALL_AREAS_FILTER || summaries.has(date))
+      .map((entry) => [entry.date, { ...entry, ...summaries.get(entry.date) }]),
+  );
 }
 
 export function CalendarMonth() {
   const { dictionary, locale, scope, timezonePreference } = useAppContext();
-  const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const todayKey = getTodayKey(timezonePreference.timezone);
   const { year: todayYear, monthIndex: todayMonthIndex } =
     getMonthParts(todayKey);
-  const dayParam = searchParams.get('day');
-  const dayParamDate =
-    dayParam && isLocalDateString(dayParam) ? dayParam : null;
-  const [openDayOverride, setOpenDayOverride] = useState<
-    LocalDateString | null | undefined
-  >(undefined);
-  const openDayDate =
-    openDayOverride === undefined ? dayParamDate : openDayOverride;
   const [bulkEditorMode, setBulkEditorMode] = useState<
     'create' | 'clear' | null
   >(null);
@@ -119,21 +123,27 @@ export function CalendarMonth() {
   );
   const { year: visibleYear, monthIndex: visibleMonthIndex } =
     getMonthParts(visibleMonth);
-  const [selectedDay, setSelectedDay] = useState<LocalDateString | null>(
-    todayKey,
-  );
+  const [selectedDay, setSelectedDay] = useState<LocalDateString | null>(null);
   const isTouchComposition = useTouchComposition();
   const { selectPersistedDay, selectedDay: persistedDay } =
     useCalendarSelectedDay(scope, todayKey);
+  const { go, openDayDate } = useMyDayLocation({
+    defaultsToDay: !isTouchComposition,
+    today: todayKey,
+  });
   const activeDay =
     openDayDate ??
     (isTouchComposition ? persistedDay : (selectedDay ?? todayKey));
-  const entries = useMonthEntries(scope, visibleMonth);
-  const dayPreviews = useMonthDayPreviews(scope, entries);
+  const { filter } = useAreas();
+  const entries = useMonthEntries(openDayDate ? null : scope, visibleMonth);
+  const dayPreviews = useMonthDayPreviews(openDayDate ? null : scope, entries);
   const categoryTags = useCategoryTags(scope, 'checklist_item');
-  const isCoarsePointer = useCoarsePointer();
-  const monthStripRef = useRef<HTMLDivElement | null>(null);
-  const entryMap = useMemo(() => entriesByDate(entries), [entries]);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const monthStripRef = useMonthStripScroll(visibleMonthIndex);
+  const entryMap = useMemo(
+    () => summarizeEntries(entries, dayPreviews, filter),
+    [entries, dayPreviews, filter],
+  );
   const categoryTagMap = useMemo(
     () => new Map(categoryTags.map((tag) => [tag.id, tag])),
     [categoryTags],
@@ -160,90 +170,70 @@ export function CalendarMonth() {
       })),
     [locale, timezonePreference.timezone],
   );
-  const closeDay = useCallback(() => {
-    const nextSearchParams = new URLSearchParams(searchParams.toString());
-    nextSearchParams.delete('day');
-    const queryString = nextSearchParams.toString();
-
-    setOpenDayOverride(null);
-    router.push(queryString ? `${pathname}?${queryString}` : pathname);
-  }, [pathname, router, searchParams, setOpenDayOverride]);
-  const openDay = useCallback(
-    (date: LocalDateString) => {
-      const nextSearchParams = new URLSearchParams(searchParams.toString());
-      nextSearchParams.set('day', date);
-      setSelectedDay(date);
-      setOpenDayOverride(date);
-      router.push(`${pathname}?${nextSearchParams.toString()}`);
-    },
-    [pathname, router, searchParams, setOpenDayOverride, setSelectedDay],
-  );
-  const selectDay = useCallback(
-    (date: LocalDateString) => {
-      setSelectedDay(date);
-
-      const { year, monthIndex } = getMonthParts(date);
-      const dayMonth = createMonthKey(year, monthIndex);
-
-      if (!isTouchComposition) {
-        return;
-      }
-
-      if (dayMonth !== visibleMonth) {
-        selectVisibleMonth(dayMonth);
-      }
-
-      selectPersistedDay(date);
-    },
-    [isTouchComposition, selectPersistedDay, selectVisibleMonth, visibleMonth],
-  );
-
-  useEffect(() => {
-    const strip = monthStripRef.current;
-
-    if (!strip || strip.scrollWidth <= strip.clientWidth) {
-      return;
-    }
-
-    const activeTab = strip.querySelector<HTMLElement>(
-      '[aria-selected="true"]',
-    );
-
-    if (!activeTab) {
-      return;
-    }
-
-    const left = Math.max(
-      0,
-      activeTab.offsetLeft - (strip.clientWidth - activeTab.offsetWidth) / 2,
-    );
-
-    if (typeof strip.scrollTo === 'function') {
-      strip.scrollTo({ behavior: 'smooth', left });
-      return;
-    }
-
-    strip.scrollLeft = left;
-  }, [visibleMonthIndex]);
-
-  useEffect(() => {
-    const clearNavigationOverride = () => {
-      setOpenDayOverride(undefined);
-    };
-
-    window.addEventListener('popstate', clearNavigationOverride);
-
-    return () => {
-      window.removeEventListener('popstate', clearNavigationOverride);
-    };
+  const closePreview = useCallback(() => {
+    setIsPreviewOpen(false);
+    document.querySelector<HTMLElement>(selectedCellSelector)?.focus();
   }, []);
 
+  function showMonthOf(date: LocalDateString) {
+    const { year, monthIndex } = getMonthParts(date);
+    const month = createMonthKey(year, monthIndex);
+
+    if (month !== visibleMonth) {
+      selectVisibleMonth(month);
+    }
+  }
+
+  function closeDay() {
+    setSelectedDay(activeDay);
+    showMonthOf(activeDay);
+    go(null);
+  }
+
+  function openDay(date: LocalDateString) {
+    setSelectedDay(date);
+    showMonthOf(date);
+    go(date);
+  }
+
+  function selectDay(date: LocalDateString) {
+    setSelectedDay(date);
+
+    if (isTouchComposition) {
+      showMonthOf(date);
+      selectPersistedDay(date);
+    } else {
+      setIsPreviewOpen(true);
+    }
+  }
+
+  const toolbar = (
+    <MyDayToolbar
+      isDay={openDayDate !== null}
+      onChange={(isDay) => (isDay ? openDay(activeDay) : closeDay())}
+    />
+  );
+
   if (openDayDate) {
-    return <DayDetail date={openDayDate} onBack={closeDay} />;
+    return (
+      <>
+        {toolbar}
+        <DayDetail
+          date={openDayDate}
+          navigation={
+            isTouchComposition
+              ? undefined
+              : { onChange: openDay, today: todayKey }
+          }
+          onBack={closeDay}
+        />
+      </>
+    );
   }
 
   return (
     <>
+      {toolbar}
       <section className="calendar-shell flex min-h-[70vh] flex-col overflow-hidden lg:min-h-0 lg:flex-1">
         <header className="calendar-header-panel flex flex-col gap-2.5 px-4 py-2.5 sm:px-5 lg:px-6">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -392,14 +382,15 @@ export function CalendarMonth() {
             onSelectDay={selectDay}
           />
         ) : (
-          <CalendarMonthGrid
+          <CalendarMonthBody
             activeDay={activeDay}
             categoryTagMap={categoryTagMap}
             dayPreviews={dayPreviews}
             entryMap={entryMap}
+            isPreviewOpen={isPreviewOpen}
             monthGrid={monthGrid}
-            opensOnSingleTap={isCoarsePointer}
             todayKey={todayKey}
+            onClosePreview={closePreview}
             onOpenDay={openDay}
             onSelectDay={selectDay}
           />

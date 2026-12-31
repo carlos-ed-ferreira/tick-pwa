@@ -9,11 +9,15 @@ import {
   type TaskTreeRowActionPlacement,
   type TaskTreeRowActionPreferences,
 } from '@/components/app/task-tree-row-action-visibility';
+import { getAreaPreference } from '@/lib/db/area-preferences';
 import {
   getScopedPreference,
   setScopedPreference,
 } from '@/lib/db/scoped-preferences';
-import { getTaskTreeRowActionsPreferenceKey } from '@/lib/supabase/account-preferences';
+import {
+  getAreaPreferenceKey,
+  getTaskTreeRowActionsPreferenceKey,
+} from '@/lib/supabase/account-preferences';
 import { useAppContext } from '@/providers';
 
 function isPlacement(value: unknown): value is TaskTreeRowActionPlacement {
@@ -47,21 +51,26 @@ function normalizePreferences(
 
 export function useTaskTreeRowActionPreferences(
   surface: 'checklist_item' | 'goal_step',
+  areaId: string | null = null,
 ) {
   const { scope } = useAppContext();
-  const preferenceKey = getTaskTreeRowActionsPreferenceKey(surface);
+  const baseKey = getTaskTreeRowActionsPreferenceKey(surface);
+  const preferenceKey = areaId
+    ? getAreaPreferenceKey(baseKey, areaId)
+    : baseKey;
   const otherPreferenceKey = getTaskTreeRowActionsPreferenceKey(
     surface === 'checklist_item' ? 'goal_step' : 'checklist_item',
   );
   const storedPreferences = useLiveQuery(
     () =>
       scope
-        ? getScopedPreference<Partial<TaskTreeRowActionPreferences>>(
-            preferenceKey,
+        ? getAreaPreference<Partial<TaskTreeRowActionPreferences>>(
+            baseKey,
+            areaId,
             scope,
           )
         : Promise.resolve(null),
-    [preferenceKey, scope?.id],
+    [baseKey, areaId, scope?.id],
     null,
   );
   const actionPreferences = useMemo(

@@ -139,7 +139,7 @@ function QuantityDialogActions({
   );
 }
 
-function QuantityDialog({
+export function QuantityDialog({
   measure,
   name,
   quantity,
@@ -202,7 +202,7 @@ function QuantityDialog({
   );
 }
 
-function QuantityRecordButton({
+export function QuantityRecordButton({
   canAnswer,
   measure,
   quantity,

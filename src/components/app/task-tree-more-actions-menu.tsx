@@ -28,6 +28,10 @@ import {
   type DropdownJoinShape,
 } from './dropdown-join-shape';
 import { TaskTreeClearCategoryIcon } from './task-tree-clear-category-icon';
+import {
+  TaskTreeExtraMenuItem,
+  type RenderExtraMenuItem,
+} from './task-tree-extra-menu-item';
 import type { TaskTreeRowAvailability } from './task-tree-row-availability';
 import type { TaskTreeRowActionPreferences } from './task-tree-row-action-visibility';
 
@@ -55,6 +59,30 @@ interface TaskTreeMoreActionsLabels {
   unmarkPriority: string;
 }
 
+function CategorySubmenuOptions({
+  categories,
+  onSelect,
+}: {
+  categories: readonly [string, { colorHex: string; name: string }][];
+  onSelect: (categoryTagId: string) => void;
+}) {
+  return categories.map(([categoryTagId, category]) => (
+    <button
+      key={categoryTagId}
+      type="button"
+      className="flex items-center gap-2 rounded-xl px-2 py-2 text-left text-[#fff9f2] transition hover:bg-white/[0.08]"
+      onClick={() => onSelect(categoryTagId)}
+    >
+      <span
+        aria-hidden="true"
+        className="size-3 shrink-0 rounded-full"
+        style={{ backgroundColor: category.colorHex }}
+      />
+      <span className="truncate">{category.name}</span>
+    </button>
+  ));
+}
+
 export function TaskTreeMoreActionsMenu({
   actionPreferences,
   availability,
@@ -63,6 +91,7 @@ export function TaskTreeMoreActionsMenu({
   disabled = false,
   labels,
   priority,
+  renderExtraItem,
   onAdd,
   onAssignCategory,
   onDelete,
@@ -83,6 +112,7 @@ export function TaskTreeMoreActionsMenu({
   disabled?: boolean;
   labels: TaskTreeMoreActionsLabels;
   priority: boolean;
+  renderExtraItem?: RenderExtraMenuItem;
   onAdd: () => Promise<void> | void;
   onAssignCategory: (categoryTagId: string | null) => Promise<void> | void;
   onDelete: () => Promise<void> | void;
@@ -350,23 +380,12 @@ export function TaskTreeMoreActionsMenu({
             onPointerDown={(event) => event.stopPropagation()}
           >
             <div className="dropdown-extension-panel__content grid max-h-[min(20rem,calc(100vh-2rem))] gap-1 overflow-y-auto p-2">
-              {categories.map(([categoryTagId, category]) => (
-                <button
-                  key={categoryTagId}
-                  type="button"
-                  className="flex items-center gap-2 rounded-xl px-2 py-2 text-left text-[#fff9f2] transition hover:bg-white/[0.08]"
-                  onClick={() =>
-                    void runAction(() => onAssignCategory(categoryTagId))
-                  }
-                >
-                  <span
-                    aria-hidden="true"
-                    className="size-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: category.colorHex }}
-                  />
-                  <span className="truncate">{category.name}</span>
-                </button>
-              ))}
+              <CategorySubmenuOptions
+                categories={categories}
+                onSelect={(categoryTagId) =>
+                  void runAction(() => onAssignCategory(categoryTagId))
+                }
+              />
             </div>
           </div>,
           document.body,
@@ -519,6 +538,12 @@ export function TaskTreeMoreActionsMenu({
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
               </button>
             ) : null}
+
+            <TaskTreeExtraMenuItem
+              className={itemClassName}
+              render={renderExtraItem}
+              onDone={closeMenu}
+            />
 
             {isInMenu('clearCategory') ? (
               <button

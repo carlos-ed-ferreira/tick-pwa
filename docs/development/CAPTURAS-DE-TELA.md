@@ -18,7 +18,8 @@ alterar dados de outros perfis. O servidor é encerrado ao terminar.
 
 O calendário fictício está em [calendar-demo.json](../examples/calendar-demo.json);
 a versão do dia em inglês está em [calendar-demo-en.json](../examples/calendar-demo-en.json).
-O script cria também cinco metas, dois grupos e cinco atividades recorrentes.
+O script cria também cinco metas, dois grupos e cinco atividades recorrentes,
+além do plano flexível de exemplo no perfil em inglês.
 Os exemplos usam categorias distintas para grupos, metas e etapas, datas em
 duas etapas do portfólio e dez dias de registros das recorrentes, de 2 a 11 de
 novembro de 2026. O calendário contém compromissos de setembro a dezembro,

@@ -2,27 +2,34 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  getScopedPreference,
-  setScopedPreference,
-} from '@/lib/db/scoped-preferences';
+import { getAreaPreference } from '@/lib/db/area-preferences';
+import { setScopedPreference } from '@/lib/db/scoped-preferences';
 import {
   defaultTaskCompletionSettings,
   normalizeTaskCompletionSettings,
   type TaskCompletionSettings,
 } from '@/lib/domain';
-import { getCompletionStatesPreferenceKey } from '@/lib/supabase/account-preferences';
+import {
+  getAreaPreferenceKey,
+  getCompletionStatesPreferenceKey,
+} from '@/lib/supabase/account-preferences';
 import { useAppContext } from '@/providers';
 
-export function useCompletionStates(surface: 'checklist_item' | 'goal_step') {
+export function useCompletionStates(
+  surface: 'checklist_item' | 'goal_step',
+  areaId: string | null = null,
+) {
   const { scope } = useAppContext();
-  const preferenceKey = getCompletionStatesPreferenceKey(surface);
+  const baseKey = getCompletionStatesPreferenceKey(surface);
+  const preferenceKey = areaId
+    ? getAreaPreferenceKey(baseKey, areaId)
+    : baseKey;
   const storedSettings = useLiveQuery(
     () =>
       scope
-        ? getScopedPreference<TaskCompletionSettings>(preferenceKey, scope)
+        ? getAreaPreference<TaskCompletionSettings>(baseKey, areaId, scope)
         : Promise.resolve(null),
-    [preferenceKey, scope?.id],
+    [baseKey, areaId, scope?.id],
     null,
   );
   const completionSettings =

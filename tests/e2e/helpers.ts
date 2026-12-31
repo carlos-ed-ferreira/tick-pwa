@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export const labels = {
-  calendarLink: /^daily tasks$|^tarefas do dia$/i,
+  calendarLink: /^my day$|^meu dia$/i,
   recurringLink: /^recurring$|^recorrentes$/i,
   goalStepEmpty:
     /start this goal by adding a step|comece esta meta adicionando uma etapa/i,
@@ -11,7 +11,7 @@ export const labels = {
   localModeButton:
     /use without an account|usar sem conta|use local mode|usar em modo local/i,
   checklistEmpty: /start this day with a task|comece este dia com uma tarefa/i,
-  backToCalendar: /^back$|^voltar$/i,
+  backToCalendar: /^back$|^voltar$|^calendar$|^calendário$/i,
   configureTaskPreferences:
     /configure task preferences|configurar preferências das tarefas/i,
   enableIgnoredState: /^(ignored state|estado ignorado): (enabled|ativado)$/i,
@@ -28,6 +28,10 @@ export const labels = {
 
 export async function openMonthGrid(page: Page, isMobile: boolean) {
   if (!isMobile) {
+    if (new URL(page.url()).searchParams.get('view') === 'day')
+      await page
+        .getByRole('button', { name: /^calendar$|^calendário$/i })
+        .click();
     return;
   }
 
@@ -42,6 +46,7 @@ export async function openCalendarBulkCreate(page: Page, isMobile: boolean) {
     return;
   }
 
+  await openMonthGrid(page, false);
   await page.getByRole('button', { name: labels.bulkCreate }).click();
 }
 

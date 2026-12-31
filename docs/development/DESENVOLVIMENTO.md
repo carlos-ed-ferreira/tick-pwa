@@ -139,6 +139,7 @@ O Makefile é a interface única de operação; o catálogo executável está em
 | Conferir ambiente local                      | `make supabase-status`                                       |
 | Recriar banco local isolado                  | `make supabase-reset`                                        |
 | Rodar testes afetados                        | `make test-file files="tests/unit/arquivo.test.ts"`          |
+| Formatar somente alguns arquivos             | `make format-file files="src/arquivo.ts"`                    |
 | Conferir TypeScript e lint                   | `make typecheck`, `make lint`                                |
 | Formatar e conferir estilo                   | `make format`, `make format-check`                           |
 | Validar a implementação ao concluir          | `make check`                                                 |

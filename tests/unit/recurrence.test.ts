@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendScheduleSegment,
+  buildRecurrenceAdjustmentId,
   buildRecurrenceResponseId,
   canRespondOnDate,
   getContentAt,
+  getLatestPlan,
   getLatestRule,
   getOccurrencesForDate,
+  getPlanAt,
   getRuleAt,
   isCalendarDate,
   isRecurrencePaused,
@@ -20,8 +23,10 @@ import {
   type RecurrenceChild,
   type RecurrenceContent,
   type RecurrenceResponse,
+  type FlexibleRecurrencePlan,
   type RecurrenceRule,
 } from '@/lib/domain';
+import { createAlternative, createPlan } from './flexible-fixtures';
 
 const daily: RecurrenceRule = {
   kind: 'interval',
@@ -1010,5 +1015,180 @@ describe('recurrence boundaries', () => {
         responses: [],
       }),
     ).toEqual([]);
+  });
+});
+
+describe('flexible plans in the schedule', () => {
+  const component: RecurrenceChild = {
+    id: 'rice',
+    parentId: null,
+    text: 'Rice',
+    bold: false,
+    priority: false,
+    sortRank: 'U',
+    measure: { target: 100, unit: 'g' },
+  };
+  const plan = createPlan({
+    alternatives: [
+      createAlternative('meal', 1, { measure: null, children: [component] }),
+      createAlternative('run', 30),
+    ],
+  });
+  const changes: [string, FlexibleRecurrencePlan][] = [
+    ['frequency', { ...plan, timesPerWeek: 4 }],
+    ['weekdays', { ...plan, preferredWeekdays: [1, 3] }],
+    ['order', { ...plan, alternativeOrder: 'rotate' }],
+    ['group', { ...plan, groupName: 'Food' }],
+    ['label', { ...plan, countLabel: 'sessions' }],
+    ['timing', { ...plan, timing: { kind: 'exact', time: '19:00' } }],
+    ['alternatives', { ...plan, alternatives: [plan.alternatives[0]] }],
+    ...(
+      [
+        ['alternative id', { id: 'other' }],
+        ['alternative name', { name: 'Other' }],
+        ['alternative target', { measure: { target: 31, unit: 'min' } }],
+        ['alternative unit', { measure: { target: 30, unit: 'km' } }],
+        ['alternative measure', { measure: null }],
+      ] as const
+    ).map(([name, change]): [string, FlexibleRecurrencePlan] => [
+      name,
+      {
+        ...plan,
+        alternatives: [
+          plan.alternatives[0],
+          { ...plan.alternatives[1], ...change },
+        ],
+      },
+    ]),
+    ...(
+      [
+        ['component id', { id: 'beans' }],
+        ['component parent', { parentId: 'parent' }],
+        ['component text', { text: 'Beans' }],
+        ['component bold', { bold: true }],
+        ['component priority', { priority: true }],
+        ['component rank', { sortRank: 'V' }],
+        ['component measure', { measure: { target: 120, unit: 'g' } }],
+      ] as const
+    ).map(([name, change]): [string, FlexibleRecurrencePlan] => [
+      name,
+      {
+        ...plan,
+        alternatives: [
+          { ...plan.alternatives[0], children: [{ ...component, ...change }] },
+          plan.alternatives[1],
+        ],
+      },
+    ]),
+  ];
+
+  it.each(changes)('starts a new segment when the %s changes', (_, next) => {
+    const schedule = [{ from: null, rule: plan }];
+
+    expect(appendScheduleSegment(schedule, '2026-11-10', next)).toEqual([
+      ...schedule,
+      { from: '2026-11-10', rule: next },
+    ]);
+  });
+
+  it('keeps the schedule for the same plan with timing keys in another order', () => {
+    const interval = createPlan({
+      timing: { kind: 'interval', start: '12:00', end: '13:00' },
+    });
+    const schedule = [{ from: null, rule: interval }];
+
+    expect(
+      appendScheduleSegment(schedule, '2026-11-10', {
+        ...interval,
+        timing: { end: '13:00', start: '12:00', kind: 'interval' },
+      }),
+    ).toBe(schedule);
+  });
+
+  it('separates the plan from the fixed rule on each date', () => {
+    const schedule = [
+      { from: null, rule: daily },
+      { from: '2026-11-10' as const, rule: plan },
+    ];
+
+    expect(getRuleAt(schedule, '2026-11-09')).toEqual(daily);
+    expect(getPlanAt(schedule, '2026-11-09')).toBeNull();
+    expect(getRuleAt(schedule, '2026-11-10')).toBeNull();
+    expect(getPlanAt(schedule, '2026-11-10')).toEqual(plan);
+    expect(getLatestRule(schedule)).toBeNull();
+    expect(getLatestPlan(schedule)).toEqual(plan);
+    expect(getLatestPlan([schedule[0]])).toBeNull();
+  });
+
+  it('keeps today and pauses from a change that starts tomorrow', () => {
+    const schedule = [
+      { from: null, rule: plan },
+      { from: '2026-11-11' as const, rule: daily },
+    ];
+
+    expect(pauseSchedule(schedule, '2026-11-10')).toEqual([
+      { from: null, rule: plan },
+      { from: '2026-11-10', rule: daily },
+      { from: '2026-11-11', rule: null },
+    ]);
+  });
+
+  it('pauses today when the last change starts today', () => {
+    expect(
+      pauseSchedule(
+        [
+          { from: null, rule: plan },
+          { from: '2026-11-10', rule: daily },
+        ],
+        '2026-11-10',
+      ),
+    ).toEqual([
+      { from: null, rule: plan },
+      { from: '2026-11-10', rule: null },
+    ]);
+  });
+
+  it('pauses an empty schedule', () => {
+    expect(pauseSchedule([], '2026-11-10')).toEqual([
+      { from: '2026-11-10', rule: null },
+    ]);
+  });
+
+  it('leaves flexible days and executions out of the fixed occurrences', () => {
+    const list = (
+      schedule: Recurrence['schedule'],
+      responses: RecurrenceResponse[],
+    ) =>
+      getOccurrencesForDate({
+        date: '2026-11-06',
+        recurrences: [createRecurrence({ schedule })],
+        responses,
+      });
+
+    expect(list([{ from: null, rule: plan }], [createResponse()])).toEqual([]);
+    expect(
+      list(
+        [{ from: null, rule: daily }],
+        [
+          createResponse({
+            execution: {
+              alternative: null,
+              plannedDate: '2026-11-06',
+              timing: { kind: 'none' },
+            },
+          }),
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it('builds the same adjustment id on every device', () => {
+    expect(
+      buildRecurrenceAdjustmentId({
+        plannedDate: '2026-11-10',
+        recurrenceId: 'training',
+        scopeId: 'user:1',
+      }),
+    ).toBe('ra:user:1:training:2026-11-10');
   });
 });

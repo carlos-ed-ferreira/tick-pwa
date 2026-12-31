@@ -1,10 +1,13 @@
 import {
   getLatestRule,
+  getLatestPlan,
   type LocalDateString,
   type Recurrence,
   type RecurrenceRule,
+  type SupportedLocale,
 } from '@/lib/domain';
 import type { Dictionary } from '@/lib/i18n/dictionaries';
+import { formatPlanFrequency, formatTiming } from './flexible-format';
 
 function formatWeekdayList(
   weekdays: readonly number[],
@@ -53,7 +56,27 @@ export function formatRecurrenceRule(
 export function formatRecurrenceFrequency(
   recurrence: Pick<Recurrence, 'schedule'>,
   dictionary: Dictionary,
+  locale: SupportedLocale = 'pt-BR',
 ): string {
+  const plan = getLatestPlan(recurrence.schedule);
+
+  if (plan) {
+    return [
+      formatPlanFrequency(plan, dictionary, locale),
+      formatTiming(plan.timing, dictionary.routines, locale).toLocaleLowerCase(
+        locale,
+      ),
+      plan.alternatives.length > 1
+        ? dictionary.routines.optionCount.replace(
+            '{count}',
+            String(plan.alternatives.length),
+          )
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
   const rule = getLatestRule(recurrence.schedule);
 
   return rule ? formatRecurrenceRule(rule, dictionary) : '';

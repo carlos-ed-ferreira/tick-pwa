@@ -8,7 +8,12 @@ import type {
   DailyEntry,
   LocalDateString,
 } from '@/lib/domain';
-import { compareSortRanks } from '@/lib/domain';
+import { useAreas } from '@/features/areas/area-scope';
+import {
+  buildMonthOverview,
+  type TaskSummary,
+  compareSortRanks,
+} from '@/lib/domain';
 import { db } from '@/lib/db';
 
 export interface DayItemPreview {
@@ -50,7 +55,8 @@ export function summarizeDayItems(
 export function useMonthDayPreviews(
   scope: AppScope | null,
   entries: DailyEntry[],
-): Map<LocalDateString, DayItemPreview> {
+): Map<LocalDateString, TaskSummary> {
+  const { areas, filter } = useAreas();
   const entryIds = entries.map((entry) => entry.id);
   const entryIdKey = entryIds.join(',');
   const checklistItems = useLiveQuery(
@@ -70,17 +76,11 @@ export function useMonthDayPreviews(
   );
 
   return useMemo(() => {
-    const previewsByEntryId = summarizeDayItems(checklistItems ?? []);
-    const previewsByDate = new Map<LocalDateString, DayItemPreview>();
-
-    for (const entry of entries) {
-      const preview = previewsByEntryId.get(entry.id);
-
-      if (preview) {
-        previewsByDate.set(entry.date, preview);
-      }
-    }
-
-    return previewsByDate;
-  }, [checklistItems, entries]);
+    return buildMonthOverview({
+      areas,
+      entries,
+      filter,
+      items: checklistItems ?? [],
+    });
+  }, [checklistItems, entries, areas, filter]);
 }

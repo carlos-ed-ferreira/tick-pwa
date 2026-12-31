@@ -9,6 +9,7 @@ import {
 import { useCategoryTags } from '@/features/categories';
 import { toAlphaColor } from '@/lib/color';
 import {
+  getLatestPlan,
   isRecurrencePaused,
   type LocalDateString,
   type Recurrence,
@@ -17,6 +18,7 @@ import {
   type RecurrenceResponse,
 } from '@/lib/domain';
 import { useAppContext } from '@/providers';
+import { FlexiblePerformanceDetail } from './flexible-performance';
 import { formatRecurringDate } from './recurrence-format';
 import { RecurringHistoryCalendar } from './recurring-history-calendar';
 import { useRecurrencePerformance } from './recurring-performance';
@@ -30,7 +32,11 @@ import {
   useStatusLabel,
 } from './recurring-performance-parts';
 import { RecurringMeasuredSubtasks } from './recurring-measured-subtasks';
-import { PausedBadge, useRecurrenceFrequency } from './recurring-row';
+import {
+  FlexibleBadge,
+  PausedBadge,
+  useRecurrenceFrequency,
+} from './recurring-row';
 import type { PerformanceFilters } from './use-performance-filters';
 
 const historyPageSize = 30;
@@ -93,6 +99,7 @@ function DetailHeader({
               <span className="truncate">{frequency}</span>
             </span>
           ) : null}
+          {getLatestPlan(recurrence.schedule) ? <FlexibleBadge /> : null}
           {isRecurrencePaused(recurrence.schedule) ? <PausedBadge /> : null}
         </div>
       </div>
@@ -282,6 +289,7 @@ export function RecurringPerformanceDetail({
     responsesByRecurrence,
     today,
   });
+  const isFlexible = getLatestPlan(recurrence.schedule) !== null;
   const days = entry ? [...entry.performance.days].reverse() : [];
 
   function selectDate(date: LocalDateString) {
@@ -297,7 +305,15 @@ export function RecurringPerformanceDetail({
         className={`flex flex-col gap-3 ${taskListSurfaceClassName}`}
       >
         <PerformancePeriodFilter filters={filters} />
-        {entry && filters.range ? (
+        {isFlexible && filters.range ? (
+          <FlexiblePerformanceDetail
+            range={filters.range}
+            recurrence={recurrence}
+            responses={responses}
+            today={today}
+          />
+        ) : null}
+        {entry && filters.range && (!isFlexible || days.length > 0) ? (
           <DetailResults
             days={days}
             performance={entry.performance}

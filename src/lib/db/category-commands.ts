@@ -6,11 +6,8 @@ import type {
   GoalGroup,
   GoalStep,
 } from '@/lib/domain';
-import {
-  compareSortRanks,
-  createId,
-  createSortRankBetween,
-} from '@/lib/domain';
+import { createId, createSortRankBetween } from '@/lib/domain';
+import { getActiveCategoryTags } from './category-area';
 import { db } from './database';
 import { recalculateDailyEntrySummary } from './daily-entry-commands';
 import {
@@ -37,21 +34,6 @@ export function normalizeCategoryTagName(name: string): string {
 
 export function getCategoryTagNameKey(name: string): string {
   return normalizeCategoryTagName(name).toLocaleUpperCase();
-}
-
-async function getActiveCategoryTags(
-  scope: AppScope,
-  surface: CategoryTagSurface,
-): Promise<CategoryTag[]> {
-  const categoryTags = await db.categoryTags
-    .where('[scopeId+surface]')
-    .equals([scope.id, surface])
-    .filter((tag) => tag.deletedAt === null)
-    .toArray();
-
-  return categoryTags.sort((firstTag, secondTag) =>
-    compareSortRanks(firstTag.position, secondTag.position),
-  );
 }
 
 async function persistCategoryTagUpdate(
@@ -91,12 +73,14 @@ export async function createCategoryTag({
   name,
   colorHex,
   useOwnName = false,
+  areaId = null,
 }: {
   scope: AppScope;
   surface: CategoryTagSurface;
   name: string;
   colorHex: string;
   useOwnName?: boolean;
+  areaId?: string | null;
 }): Promise<CategoryTag> {
   return db.transaction('rw', db.syncOutbox, db.categoryTags, async () => {
     const categoryTags = await getActiveCategoryTags(scope, surface);
@@ -104,6 +88,7 @@ export async function createCategoryTag({
     const categoryTag: CategoryTag = {
       id: createId(),
       scopeId: scope.id,
+      areaId,
       surface,
       name: useOwnName ? '' : normalizeCategoryTagName(name) || 'CATEGORY',
       colorHex: normalizeColorHex(colorHex),
@@ -214,6 +199,10 @@ export async function updateCategoryTag({
   );
 }
 
+function hasSameArea(first: CategoryTag, second: CategoryTag): boolean {
+  return (first.areaId ?? null) === (second.areaId ?? null);
+}
+
 export async function reorderCategoryTag({
   scope,
   categoryTagId,
@@ -234,10 +223,9 @@ export async function reorderCategoryTag({
       return;
     }
 
-    const categoryTags = await getActiveCategoryTags(
-      scope,
-      targetCategoryTag.surface,
-    );
+    const categoryTags = (
+      await getActiveCategoryTags(scope, targetCategoryTag.surface)
+    ).filter((tag) => hasSameArea(tag, targetCategoryTag));
     const currentIndex = categoryTags.findIndex(
       (tag) => tag.id === categoryTagId,
     );

@@ -18,6 +18,10 @@ import { BottomSheet, BottomSheetAction, IconButton } from '@/components/ui';
 import { CategoryAssignmentMenu } from '@/features/categories';
 import type { CategoryTagSurface } from '@/lib/domain';
 import { TaskTreeClearCategoryIcon } from './task-tree-clear-category-icon';
+import {
+  TaskTreeExtraMenuItem,
+  type RenderExtraMenuItem,
+} from './task-tree-extra-menu-item';
 import type { TaskTreeRowActionPreferences } from './task-tree-row-action-visibility';
 import type { TaskTreeRowAvailability } from './task-tree-row-availability';
 
@@ -55,6 +59,7 @@ export function TaskTreeRowActionsSheet({
   disabled = false,
   labels,
   priority,
+  renderExtraItem,
   showScheduledDate,
   showScheduledTime,
   surface,
@@ -80,6 +85,7 @@ export function TaskTreeRowActionsSheet({
   disabled?: boolean;
   labels: TaskTreeRowActionsSheetLabels;
   priority: boolean;
+  renderExtraItem?: RenderExtraMenuItem;
   showScheduledDate: boolean;
   showScheduledTime: boolean;
   surface: CategoryTagSurface;
@@ -122,14 +128,10 @@ export function TaskTreeRowActionsSheet({
         title={labels.moreActions}
         onClose={() => setIsOpen(false)}
       >
-        {showScheduledTime || showScheduledDate ? (
-          <div className="flex items-center gap-2 px-3">
-            {showScheduledTime ? timeField : null}
-            {showScheduledDate ? (
-              <DatePickerSlot>{dateTrigger}</DatePickerSlot>
-            ) : null}
-          </div>
-        ) : null}
+        <ScheduleFields
+          dateTrigger={showScheduledDate ? dateTrigger : null}
+          timeField={showScheduledTime ? timeField : null}
+        />
 
         {onSelect ? (
           <BottomSheetAction
@@ -215,6 +217,11 @@ export function TaskTreeRowActionsSheet({
             }}
           />
         ) : null}
+        <TaskTreeExtraMenuItem
+          className={actionRowClassName}
+          render={renderExtraItem}
+          onDone={() => setIsOpen(false)}
+        />
         {isVisible('clearCategory') ? (
           <BottomSheetAction
             ariaLabel={labels.clearCategory}
@@ -240,8 +247,21 @@ export function TaskTreeRowActionsSheet({
   );
 }
 
-function DatePickerSlot({ children }: { children: ReactNode }) {
-  return <div className="flex min-w-0 flex-1 items-center">{children}</div>;
+function ScheduleFields({
+  dateTrigger,
+  timeField,
+}: {
+  dateTrigger: ReactNode;
+  timeField: ReactNode;
+}) {
+  return dateTrigger || timeField ? (
+    <div className="flex items-center gap-2 px-3">
+      {timeField}
+      {dateTrigger ? (
+        <div className="flex min-w-0 flex-1 items-center">{dateTrigger}</div>
+      ) : null}
+    </div>
+  ) : null;
 }
 
 type StructureActionsProps = Pick<

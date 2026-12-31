@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { TaskTreeCategoryChip } from '@/components/app';
 import { Tooltip } from '@/components/ui';
 import {
+  getLatestPlan,
   isRecurrencePaused,
   type Recurrence,
   type RecurrenceMeasure,
@@ -43,7 +44,9 @@ export function RecurringRowSurface({
 }
 
 export function useRecurrenceFrequency(recurrence: Recurrence): string {
-  return formatRecurrenceFrequency(recurrence, useAppContext().dictionary);
+  const { dictionary, locale } = useAppContext();
+
+  return formatRecurrenceFrequency(recurrence, dictionary, locale);
 }
 
 export function useMeasureSummary(
@@ -65,6 +68,16 @@ export function PausedBadge() {
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/8 px-2 py-0.5 text-[0.6875rem] font-medium text-[#e5ebf3]">
       <Pause aria-hidden="true" className="size-3" />
       {labels.paused}
+    </span>
+  );
+}
+
+export function FlexibleBadge() {
+  const labels = useAppContext().dictionary.routines;
+
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-[#f0c38e]/14 px-2 py-0.5 text-[0.6875rem] font-medium text-[#f7d7ad]">
+      {labels.flexible}
     </span>
   );
 }
@@ -109,6 +122,7 @@ export function RecurrenceIdentity({
       </span>
       <span className="flex min-w-0 items-center gap-2 text-xs text-[#aebac8]">
         {isPaused ? <PausedBadge /> : null}
+        {getLatestPlan(recurrence.schedule) ? <FlexibleBadge /> : null}
         <span className="truncate">
           {[frequency, measureSummary].filter(Boolean).join(' · ')}
         </span>

@@ -1,13 +1,13 @@
 # Importação de tarefas por JSON
 
-[Apresentação do Tick](../../README.md) · [Tarefas do dia](TAREFAS-DO-DIA.md)
+[Apresentação do Tick](../../README.md) · [Meu dia](TAREFAS-DO-DIA.md)
 
 Este guia descreve como inserir tarefas pelo calendário, o formato de entrada e as validações apresentadas pelo aplicativo.
 
 Permite adicionar tarefas a vários dias colando um JSON pronto, em vez de
 digitar tarefa por tarefa.
 
-Em **Tarefas do dia**, no computador, use **Importar JSON** na barra de ações. No celular, abra **Opções do calendário** e escolha **Importar JSON**. Cole o JSON no campo e confirme em **Importar**. O app valida, cria as categorias que faltarem e grava as tarefas nos dias informados.
+Em **Meu dia**, no computador, abra **Calendário** e use **Importar JSON** na barra de ações. No celular, abra **Opções do calendário** e escolha **Importar JSON**. Cole o JSON no campo e confirme em **Importar**. O app valida, cria as categorias que faltarem e grava as tarefas nos dias informados.
 
 O formato JSON é independente do idioma: datas usam `AAAA-MM-DD` e horários usam 24 horas. Em inglês, a interface pode mostrar mês/dia e AM/PM sem mudar esse contrato de importação.
 
@@ -47,15 +47,16 @@ Um array puro de dias também é aceito:
 
 ## Campos
 
-| Campo                | Obrigatório | Regra                                                                                     |
-| -------------------- | ----------- | ----------------------------------------------------------------------------------------- |
-| `days[].date`        | sim         | data real em `AAAA-MM-DD`. `2026-02-31` é rejeitada                                       |
-| `days[].items[]`     | sim         | lista de tarefas. Dia com lista vazia é ignorado                                          |
-| `items[].text`       | **sim**     | texto da tarefa. Não pode ser vazio nem só espaços                                        |
-| `items[].time`       | não         | horário em `HH:mm` de 24 horas. `9:00` vira `09:00`. `""` e `null` valem como sem horário |
-| `items[].priority`   | não         | `true` ou `false`. Padrão `false`                                                         |
-| `items[].category`   | não         | objeto com `name` **e** `color`, os dois obrigatórios juntos                              |
-| `items[].children[]` | não         | subtarefas, com as mesmas regras. Aninhamento livre                                       |
+| Campo                | Obrigatório | Regra                                                                                              |
+| -------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `days[].date`        | sim         | data real em `AAAA-MM-DD`. `2026-02-31` é rejeitada                                                |
+| `area`               | não         | nome da área de destino. Aceito na raiz, em `days[]` e na tarefa principal; vale a mais específica |
+| `days[].items[]`     | sim         | lista de tarefas. Dia com lista vazia é ignorado                                                   |
+| `items[].text`       | **sim**     | texto da tarefa. Não pode ser vazio nem só espaços                                                 |
+| `items[].time`       | não         | horário em `HH:mm` de 24 horas. `9:00` vira `09:00`. `""` e `null` valem como sem horário          |
+| `items[].priority`   | não         | `true` ou `false`. Padrão `false`                                                                  |
+| `items[].category`   | não         | objeto com `name` **e** `color`, os dois obrigatórios juntos                                       |
+| `items[].children[]` | não         | subtarefas, com as mesmas regras. Aninhamento livre                                                |
 
 O texto é o único campo obrigatório da tarefa. Tarefas importadas sempre entram
 desmarcadas e expandidas.
@@ -78,6 +79,29 @@ A categoria é informada pelo nome e pela cor:
 - Se a categoria **já existir**, ela é reaproveitada e a cor do JSON é
   **ignorada** — a importação nunca troca a cor de uma categoria existente. Para
   mudar a cor, use o gerenciador de categorias em `/calendar`.
+
+## Áreas
+
+```json
+{
+  "area": "Trabalho",
+  "days": [
+    {
+      "date": "2026-07-26",
+      "items": [
+        { "text": "Revisar PRs" },
+        { "text": "Academia", "area": "Pessoal" }
+      ]
+    }
+  ]
+}
+```
+
+- O nome é comparado sem diferenciar maiúsculas e precisa ser de uma área
+  ativada. As áreas iniciais são reconhecidas em português e em inglês.
+- Sem `area`, ou com um nome não encontrado, a tarefa vai para o destino
+  escolhido na importação. A importação não cria áreas.
+- Subtarefas seguem a área da tarefa principal e não aceitam `area`.
 
 ## Regras da importação
 

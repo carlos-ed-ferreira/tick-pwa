@@ -78,9 +78,39 @@ create table public.user_preferences (
   primary key (user_id, key)
 );
 
+create table public.areas (
+  id text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  builtin_key text,
+  name text not null default '',
+  icon text not null,
+  position text not null,
+  enabled boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  deleted_at timestamptz,
+  client_updated_at timestamptz not null default timezone('utc', now()),
+  revision bigint not null default 1,
+  constraint areas_id_user_id_key unique (id, user_id),
+  constraint areas_builtin_key_check check (
+    builtin_key is null or builtin_key in ('personal', 'work', 'studies')
+  ),
+  constraint areas_name_check check (
+    char_length(name) <= 40 and (builtin_key is not null or btrim(name) <> '')
+  ),
+  constraint areas_icon_check check (char_length(icon) between 1 and 40),
+  constraint areas_id_owner_check check (
+    case
+      when builtin_key is null then id not like 'area:%'
+      else id = 'area:user:' || user_id::text || ':' || builtin_key
+    end
+  )
+);
+
 create table public.category_tags (
   id text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
+  area_id text,
   name text not null,
   color_hex text not null,
   surface text not null,
@@ -117,6 +147,7 @@ create table public.daily_entries (
 create table public.checklist_items (
   id text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
+  area_id text,
   daily_entry_id text not null,
   parent_id text,
   category_tag_id text,
@@ -341,6 +372,7 @@ $$;
 create table public.recurrences (
   id text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
+  area_id text,
   category_tag_id text,
   text text not null default '',
   bold boolean not null default false,
@@ -368,6 +400,30 @@ create table public.recurrences (
     references public.category_tags (id, user_id) on delete set null (category_tag_id)
 );
 
+create table public.recurrence_adjustments (
+  id text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  recurrence_id text not null,
+  planned_date date not null,
+  moved_to date,
+  alternative_id text,
+  timing jsonb,
+  skipped boolean not null default false,
+  extra boolean not null default false,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  deleted_at timestamptz,
+  client_updated_at timestamptz not null default timezone('utc', now()),
+  revision bigint not null default 1,
+  constraint recurrence_adjustments_timing_check check (
+    timing is null or jsonb_typeof(timing) = 'object'
+  ),
+  constraint recurrence_adjustments_id_owner_check check (id like 'ra:user:' || user_id::text || ':%'),
+  constraint recurrence_adjustments_occurrence_key unique (user_id, recurrence_id, planned_date),
+  constraint recurrence_adjustments_recurrence_fkey foreign key (recurrence_id, user_id)
+    references public.recurrences (id, user_id) on delete cascade
+);
+
 create table public.recurrence_responses (
   id text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -378,6 +434,7 @@ create table public.recurrence_responses (
   quantity numeric(12, 3),
   target numeric(12, 3),
   unit text,
+  execution jsonb,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
   deleted_at timestamptz,
@@ -397,6 +454,9 @@ create table public.recurrence_responses (
       and char_length(btrim(unit)) between 1 and 24
       and status = case when quantity >= target then 'done' else 'not_done' end
     )
+  ),
+  constraint recurrence_responses_execution_check check (
+    execution is null or jsonb_typeof(execution) = 'object'
   ),
   constraint recurrence_responses_id_owner_check check (id like 'rr:user:' || user_id::text || ':%'),
   constraint recurrence_responses_occurrence_key unique nulls not distinct (user_id, recurrence_id, date, item_id),
@@ -549,11 +609,58 @@ begin
       raise exception using errcode = '22023', message = 'invalid_entity_id';
     end if;
 
-    if entity_type = 'categoryTag' then
+    if entity_type = 'area' then
+      if base_revision is null then
+        insert into public.areas (
+          id,
+          user_id,
+          builtin_key,
+          name,
+          icon,
+          position,
+          enabled,
+          deleted_at,
+          client_updated_at
+        )
+        values (
+          entity_id,
+          authenticated_user_id,
+          mutation_payload ->> 'builtin_key',
+          coalesce(mutation_payload ->> 'name', ''),
+          mutation_payload ->> 'icon',
+          mutation_payload ->> 'position',
+          coalesce((mutation_payload ->> 'enabled')::boolean, true),
+          (mutation_payload ->> 'deleted_at')::timestamptz,
+          coalesce(
+            (mutation_payload ->> 'client_updated_at')::timestamptz,
+            timezone('utc', now())
+          )
+        )
+        on conflict (id) do nothing
+        returning revision into written_revision;
+      else
+        update public.areas
+        set
+          name = coalesce(mutation_payload ->> 'name', ''),
+          icon = mutation_payload ->> 'icon',
+          position = mutation_payload ->> 'position',
+          enabled = coalesce((mutation_payload ->> 'enabled')::boolean, true),
+          deleted_at = (mutation_payload ->> 'deleted_at')::timestamptz,
+          client_updated_at = coalesce(
+            (mutation_payload ->> 'client_updated_at')::timestamptz,
+            timezone('utc', now())
+          )
+        where id = entity_id
+          and user_id = authenticated_user_id
+          and revision = base_revision
+        returning revision into written_revision;
+      end if;
+    elsif entity_type = 'categoryTag' then
       if base_revision is null then
         insert into public.category_tags (
           id,
           user_id,
+          area_id,
           name,
           color_hex,
           surface,
@@ -565,6 +672,7 @@ begin
         values (
           entity_id,
           authenticated_user_id,
+          mutation_payload ->> 'area_id',
           mutation_payload ->> 'name',
           mutation_payload ->> 'color_hex',
           mutation_payload ->> 'surface',
@@ -580,6 +688,10 @@ begin
       else
         update public.category_tags
         set
+          area_id = case
+            when mutation_payload ? 'area_id' then mutation_payload ->> 'area_id'
+            else area_id
+          end,
           name = mutation_payload ->> 'name',
           color_hex = mutation_payload ->> 'color_hex',
           surface = mutation_payload ->> 'surface',
@@ -662,6 +774,7 @@ begin
         insert into public.checklist_items (
           id,
           user_id,
+          area_id,
           daily_entry_id,
           parent_id,
           category_tag_id,
@@ -680,6 +793,7 @@ begin
         values (
           entity_id,
           authenticated_user_id,
+          mutation_payload ->> 'area_id',
           mutation_payload ->> 'daily_entry_id',
           mutation_payload ->> 'parent_id',
           mutation_payload ->> 'category_tag_id',
@@ -702,6 +816,10 @@ begin
       else
         update public.checklist_items
         set
+          area_id = case
+            when mutation_payload ? 'area_id' then mutation_payload ->> 'area_id'
+            else area_id
+          end,
           daily_entry_id = mutation_payload ->> 'daily_entry_id',
           parent_id = mutation_payload ->> 'parent_id',
           category_tag_id = mutation_payload ->> 'category_tag_id',
@@ -885,6 +1003,7 @@ begin
         insert into public.recurrences (
           id,
           user_id,
+          area_id,
           category_tag_id,
           text,
           bold,
@@ -899,6 +1018,7 @@ begin
         values (
           entity_id,
           authenticated_user_id,
+          mutation_payload ->> 'area_id',
           mutation_payload ->> 'category_tag_id',
           coalesce(mutation_payload ->> 'text', ''),
           coalesce((mutation_payload ->> 'bold')::boolean, false),
@@ -917,6 +1037,10 @@ begin
       else
         update public.recurrences
         set
+          area_id = case
+            when mutation_payload ? 'area_id' then mutation_payload ->> 'area_id'
+            else area_id
+          end,
           category_tag_id = mutation_payload ->> 'category_tag_id',
           text = coalesce(mutation_payload ->> 'text', ''),
           bold = coalesce((mutation_payload ->> 'bold')::boolean, false),
@@ -939,6 +1063,57 @@ begin
           and revision = base_revision
         returning revision into written_revision;
       end if;
+    elsif entity_type = 'recurrenceAdjustment' then
+      if base_revision is null then
+        insert into public.recurrence_adjustments (
+          id,
+          user_id,
+          recurrence_id,
+          planned_date,
+          moved_to,
+          alternative_id,
+          timing,
+          skipped,
+          extra,
+          deleted_at,
+          client_updated_at
+        )
+        values (
+          entity_id,
+          authenticated_user_id,
+          mutation_payload ->> 'recurrence_id',
+          (mutation_payload ->> 'planned_date')::date,
+          (mutation_payload ->> 'moved_to')::date,
+          mutation_payload ->> 'alternative_id',
+          nullif(mutation_payload -> 'timing', 'null'::jsonb),
+          coalesce((mutation_payload ->> 'skipped')::boolean, false),
+          coalesce((mutation_payload ->> 'extra')::boolean, false),
+          (mutation_payload ->> 'deleted_at')::timestamptz,
+          coalesce(
+            (mutation_payload ->> 'client_updated_at')::timestamptz,
+            timezone('utc', now())
+          )
+        )
+        on conflict (id) do nothing
+        returning revision into written_revision;
+      else
+        update public.recurrence_adjustments
+        set
+          moved_to = (mutation_payload ->> 'moved_to')::date,
+          alternative_id = mutation_payload ->> 'alternative_id',
+          timing = nullif(mutation_payload -> 'timing', 'null'::jsonb),
+          skipped = coalesce((mutation_payload ->> 'skipped')::boolean, false),
+          extra = coalesce((mutation_payload ->> 'extra')::boolean, false),
+          deleted_at = (mutation_payload ->> 'deleted_at')::timestamptz,
+          client_updated_at = coalesce(
+            (mutation_payload ->> 'client_updated_at')::timestamptz,
+            timezone('utc', now())
+          )
+        where id = entity_id
+          and user_id = authenticated_user_id
+          and revision = base_revision
+        returning revision into written_revision;
+      end if;
     elsif entity_type = 'recurrenceResponse' then
       if base_revision is null then
         insert into public.recurrence_responses (
@@ -951,6 +1126,7 @@ begin
           quantity,
           target,
           unit,
+          execution,
           deleted_at,
           client_updated_at
         )
@@ -964,6 +1140,7 @@ begin
           (mutation_payload ->> 'quantity')::numeric,
           (mutation_payload ->> 'target')::numeric,
           mutation_payload ->> 'unit',
+          nullif(mutation_payload -> 'execution', 'null'::jsonb),
           (mutation_payload ->> 'deleted_at')::timestamptz,
           coalesce(
             (mutation_payload ->> 'client_updated_at')::timestamptz,
@@ -989,6 +1166,11 @@ begin
           unit = case
             when mutation_payload ? 'unit' then mutation_payload ->> 'unit'
             else unit
+          end,
+          execution = case
+            when mutation_payload ? 'execution'
+              then nullif(mutation_payload -> 'execution', 'null'::jsonb)
+            else execution
           end,
           deleted_at = (mutation_payload ->> 'deleted_at')::timestamptz,
           client_updated_at = coalesce(
@@ -1032,6 +1214,7 @@ end;
 $$;
 
 create index account_operation_receipts_user_created_at_idx on public.account_operation_receipts (user_id, created_at);
+create index areas_user_id_idx on public.areas (user_id);
 create index category_tags_user_surface_position_idx on public.category_tags (user_id, surface, position);
 create index category_tags_user_updated_at_idx on public.category_tags (user_id, updated_at desc);
 create index daily_entries_user_updated_at_idx on public.daily_entries (user_id, updated_at desc);
@@ -1049,6 +1232,8 @@ create trigger profiles_set_updated_at before update on public.profiles
 for each row execute function public.set_updated_at();
 create trigger user_preferences_set_updated_at before update on public.user_preferences
 for each row execute function public.set_updated_at();
+create trigger areas_bump_revision before insert or update on public.areas
+for each row execute function public.bump_entity_revision();
 create trigger category_tags_bump_revision before insert or update on public.category_tags
 for each row execute function public.bump_entity_revision();
 create trigger daily_entries_bump_revision before insert or update on public.daily_entries
@@ -1065,6 +1250,8 @@ create trigger recurrences_bump_revision before insert or update on public.recur
 for each row execute function public.bump_entity_revision();
 create trigger recurrences_preserve_measures before update on public.recurrences
 for each row execute function public.preserve_recurrence_measures();
+create trigger recurrence_adjustments_bump_revision before insert or update on public.recurrence_adjustments
+for each row execute function public.bump_entity_revision();
 create trigger recurrence_responses_bump_revision before insert or update on public.recurrence_responses
 for each row execute function public.bump_entity_revision();
 
@@ -1083,6 +1270,7 @@ alter table public.account_access enable row level security;
 alter table public.account_operation_receipts enable row level security;
 alter table public.profiles enable row level security;
 alter table public.user_preferences enable row level security;
+alter table public.areas enable row level security;
 alter table public.category_tags enable row level security;
 alter table public.daily_entries enable row level security;
 alter table public.checklist_items enable row level security;
@@ -1090,6 +1278,7 @@ alter table public.goal_groups enable row level security;
 alter table public.goals enable row level security;
 alter table public.goal_steps enable row level security;
 alter table public.recurrences enable row level security;
+alter table public.recurrence_adjustments enable row level security;
 alter table public.recurrence_responses enable row level security;
 
 create policy "Users can read own access row"
@@ -1115,6 +1304,7 @@ declare
   table_name text;
 begin
   foreach table_name in array array[
+    'areas',
     'category_tags',
     'user_preferences',
     'daily_entries',
@@ -1123,6 +1313,7 @@ begin
     'goals',
     'goal_steps',
     'recurrences',
+    'recurrence_adjustments',
     'recurrence_responses'
   ]
   loop

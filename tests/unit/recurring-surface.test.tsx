@@ -153,6 +153,35 @@ describe('RecurringSurface', () => {
     await db.delete();
   });
 
+  it('configures a flexible schedule and keeps a weekly target', async () => {
+    await renderSurface();
+    fireEvent.click(
+      screen.getByRole('button', { name: dictionary.recurring.emptyCreate }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Flexible' }));
+    fireEvent.change(
+      dialog.getByRole('textbox', { name: dictionary.recurring.nameLabel }),
+      { target: { value: 'Read fiction' } },
+    );
+    fireEvent.click(dialog.getByRole('radio', { name: '3×' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Mon' }));
+    fireEvent.click(
+      dialog.getByRole('button', { name: dictionary.recurring.save }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Read fiction')).toBeVisible();
+    expect(await db.recurrences.toArray()).toMatchObject([
+      {
+        schedule: [
+          {
+            rule: { kind: 'flexible', timesPerWeek: 3, preferredWeekdays: [1] },
+          },
+        ],
+      },
+    ]);
+  });
+
   describe('loading and empty states', () => {
     it('shows only the large create action without activities', async () => {
       await renderSurface();
@@ -1172,12 +1201,12 @@ describe('RecurringSurface', () => {
   });
 
   it('keeps the activity when an action fails', async () => {
+    await createRecurrence({ scope, content, rule: daily });
     const failure = vi
       .spyOn(db.recurrences, 'put')
       .mockRejectedValueOnce(new Error('storage unavailable'));
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await createRecurrence({ scope, content, rule: daily });
     await renderSurface();
     await chooseAction(dictionary.recurring.actionPause);
 
@@ -1588,7 +1617,9 @@ describe('RecurringSurface', () => {
           name: `${dictionary.dayEditor.assignCategory}: Health`,
         }),
       );
-      fireEvent.click(await screen.findByRole('button', { name: 'Work' }));
+      fireEvent.click(
+        (await screen.findAllByRole('button', { name: 'Work' })).at(-1)!,
+      );
       await within(dialog).findByRole('button', {
         name: `${dictionary.dayEditor.assignCategory}: Work`,
       });
@@ -1917,7 +1948,7 @@ describe('RecurringSurface', () => {
 
     it('keeps the editor open when saving fails', async () => {
       const failure = vi
-        .spyOn(db.recurrences, 'add')
+        .spyOn(db.recurrences, 'put')
         .mockRejectedValueOnce(new Error('storage unavailable'));
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       await renderSurface();

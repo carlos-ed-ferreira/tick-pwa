@@ -72,7 +72,17 @@ async function openPage(context, enterGuest = false) {
   return page;
 }
 
+async function importRoutineExample(page) {
+  await page.goto('/recurring?view=activities');
+  await page.getByRole('button', { name: 'Import plan' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Use example' }).click();
+  await dialog.getByRole('button', { name: 'Import plan' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 async function importCalendar(page, fixture) {
+  await page.goto('/calendar');
   await page
     .getByRole('button', { name: /^(Importar JSON|Import JSON)$/i })
     .click();
@@ -212,9 +222,8 @@ try {
   }
   await page.goto('/calendar');
   await expect(page.locator('.calendar-day-cell')).toHaveCount(42);
-  await expect(
-    page.getByRole('button', { name: '11 2/7', exact: true }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: '11 2/7', exact: true }).click();
+  await expect(page.getByTestId('day-preview')).toBeVisible();
   await capture(page, 'calendar-desktop');
   await page.goto('/calendar?day=2026-11-11');
   await page
@@ -276,7 +285,6 @@ try {
       .getByRole('textbox', { name: 'Task time', exact: true })
       .first(),
   ).toHaveValue('2:30 PM');
-  await capture(englishPage, 'tasks-desktop');
   const englishDemo = await createGoalDemo(englishPage, 'en');
   await captureGoal(englishPage, englishDemo, 'goals-desktop');
   await createRecurringDemo(englishPage, 'en');
@@ -291,6 +299,24 @@ try {
   const englishMobilePage = await openPage(englishMobileContext);
   await captureGoal(englishMobilePage, englishDemo, 'goals-mobile');
   await capturePerformance(englishMobilePage, 'mobile');
+  await importRoutineExample(englishPage);
+  await englishPage.goto('/calendar?day=2026-11-11');
+  await expect(
+    englishPage.getByRole('group', { name: 'Stretching', exact: true }),
+  ).toBeVisible();
+  await expect(
+    englishPage.locator('[data-checklist-input="true"]').first(),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      englishPage
+        .locator('[data-tree-row]')
+        .evaluateAll((rows) =>
+          rows.every((row) => row.getAnimations().length === 0),
+        ),
+    )
+    .toBe(true);
+  await capture(englishPage, 'tasks-desktop');
 
   if (process.env.SCREENSHOT_AUDIT === '1') {
     const { auditUI } = await import('./audit-ui.mjs');

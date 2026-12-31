@@ -1,9 +1,11 @@
+import { ptBRPlanningDictionary } from './planning-pt-BR';
 import type { Dictionary } from './types';
 
 const confirmDeleteTask = 'Deseja mesmo excluir esta tarefa?';
 const confirmDeleteStep = 'Deseja mesmo excluir esta etapa?';
 
 export const ptBRDictionary = {
+  ...ptBRPlanningDictionary,
   app: {
     name: 'Tick',
     localFirst: 'Local-first',
@@ -74,7 +76,7 @@ export const ptBRDictionary = {
   },
   navigation: {
     home: 'Tick',
-    calendar: 'Tarefas do dia',
+    calendar: 'Meu dia',
     goals: 'Metas',
     recurring: 'Recorrentes',
     categories: 'Categorias',
@@ -114,6 +116,8 @@ export const ptBRDictionary = {
       'Cole um JSON com os dias e as tarefas a importar. Apenas "text" é obrigatório; horário, prioridade e categoria são opcionais. Categorias que não existirem são criadas com a cor informada.',
     importDialogTitle: 'Importar tarefas por JSON',
     importEmptyPayload: 'O JSON não tem nenhuma tarefa para importar.',
+    importInvalidArea:
+      '{path}: informe o nome de uma área em uma tarefa principal, no dia ou no início do arquivo.',
     importInvalidCategory:
       '{path}: "category" deve ser um objeto com "name" e "color".',
     importInvalidChildren: '{path}: "children" deve ser uma lista.',

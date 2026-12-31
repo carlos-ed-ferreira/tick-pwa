@@ -149,6 +149,33 @@ describe('computeRecurrencePerformance', () => {
     ).toMatchObject({ done: 1, pending: 0, unregistered: 0 });
   });
 
+  it('leaves the days of a flexible plan to the weekly performance', () => {
+    const result = compute({
+      responses: [answer('2026-11-02', 'done'), answer('2026-11-06', 'done')],
+      subject: recurrence({
+        schedule: [
+          { from: null, rule: daily },
+          {
+            from: '2026-11-05',
+            rule: {
+              alternativeOrder: 'first',
+              alternatives: [],
+              countLabel: null,
+              groupName: null,
+              kind: 'flexible',
+              preferredWeekdays: [],
+              timesPerWeek: 3,
+              timing: { kind: 'none' },
+            },
+          },
+        ],
+      }),
+    });
+
+    expect(result).toMatchObject({ done: 1, unregistered: 3 });
+    expect(result.days.map((day) => day.date)).not.toContain('2026-11-06');
+  });
+
   it('only uses the dates the weekly rule predicts', () => {
     const result = compute({
       subject: recurrence({

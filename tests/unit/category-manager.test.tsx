@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enDictionary } from '@/lib/i18n/dictionaries/en';
 import { CategoryManager } from '@/features/categories';
 
 const {
@@ -32,6 +33,9 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/providers', () => ({
   useAppContext: () => ({
     dictionary: {
+      areas: enDictionary.areas,
+      day: enDictionary.day,
+      routines: enDictionary.routines,
       dayEditor: {
         addCategory: 'Add category',
         assignCategory: 'Assign category',

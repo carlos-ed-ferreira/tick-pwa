@@ -1,7 +1,12 @@
 import Dexie from 'dexie';
 import type { AppScope, SyncEntityType } from '@/lib/domain';
 import { db } from '@/lib/db/database';
-import { collectPendingEntityClosure } from '@/lib/db/account-entity-tables';
+import {
+  accountEntityTypes,
+  collectPendingEntityClosure,
+  getAccountEntityTable,
+  getAccountEntityTables,
+} from '@/lib/db/account-entity-tables';
 import { refreshAccountPreferences } from './account-preferences';
 import { getSupabaseBrowserClient } from './client';
 import {
@@ -9,23 +14,10 @@ import {
   isUnchangedCacheVersion,
 } from './account-cache-baseline';
 import {
-  categoryTagFromRemote,
-  checklistItemFromRemote,
-  dailyEntryFromRemote,
-  goalFromRemote,
-  goalGroupFromRemote,
-  goalStepFromRemote,
-  recurrenceFromRemote,
-  recurrenceResponseFromRemote,
+  entityFromRemote,
+  getRemoteTableName,
   type RemoteEntityTable,
-  type RemoteCategoryTag,
-  type RemoteChecklistItem,
-  type RemoteDailyEntry,
-  type RemoteGoal,
-  type RemoteGoalGroup,
-  type RemoteGoalStep,
-  type RemoteRecurrence,
-  type RemoteRecurrenceResponse,
+  type RemoteRow,
 } from './entity-mappers';
 
 interface CacheEntity {
@@ -36,13 +28,34 @@ interface CacheEntity {
   syncStatus: string;
 }
 
+function hasUnreadRemoteFields(
+  existingItem: CacheEntity,
+  remoteItem: CacheEntity,
+): boolean {
+  const existingFields = new Map(Object.entries(existingItem));
+
+  return Object.entries(remoteItem).some(
+    ([field, value]) =>
+      value !== undefined && existingFields.get(field) === undefined,
+  );
+}
+
 function isSameRemoteRevision(
   existingItem: CacheEntity,
   remoteItem: CacheEntity,
 ): boolean {
+  const existingRevision = existingItem.remoteRevision ?? -1;
+
+  if (
+    remoteItem.remoteRevision === null ||
+    existingRevision < remoteItem.remoteRevision
+  ) {
+    return false;
+  }
+
   return (
-    remoteItem.remoteRevision !== null &&
-    (existingItem.remoteRevision ?? -1) >= remoteItem.remoteRevision
+    existingRevision > remoteItem.remoteRevision ||
+    !hasUnreadRemoteFields(existingItem, remoteItem)
   );
 }
 
@@ -213,59 +226,16 @@ async function readAccountSnapshotIntoCache(
   const startedAt = performance.now();
   const baseline = await captureAccountCacheBaseline(scope);
 
-  const {
-    categoryTagsResponse,
-    dailyEntriesResponse,
-    checklistItemsResponse,
-    goalGroupsResponse,
-    goalsResponse,
-    goalStepsResponse,
-    recurrencesResponse,
-    recurrenceResponsesResponse,
-  } = await fetchCompleteSnapshot(scope);
+  const snapshot = await fetchCompleteSnapshot(scope);
 
-  await mergeCompleteSnapshot(scope, baseline, {
-    categoryTagsResponse,
-    dailyEntriesResponse,
-    checklistItemsResponse,
-    goalGroupsResponse,
-    goalsResponse,
-    goalStepsResponse,
-    recurrencesResponse,
-    recurrenceResponsesResponse,
-  });
+  await mergeCompleteSnapshot(scope, baseline, snapshot);
 
-  const tables = {
-    category_tags: {
-      pages: categoryTagsResponse.pages,
-      rows: categoryTagsResponse.rows,
-    },
-    daily_entries: {
-      pages: dailyEntriesResponse.pages,
-      rows: dailyEntriesResponse.rows,
-    },
-    checklist_items: {
-      pages: checklistItemsResponse.pages,
-      rows: checklistItemsResponse.rows,
-    },
-    goal_groups: {
-      pages: goalGroupsResponse.pages,
-      rows: goalGroupsResponse.rows,
-    },
-    goals: { pages: goalsResponse.pages, rows: goalsResponse.rows },
-    goal_steps: {
-      pages: goalStepsResponse.pages,
-      rows: goalStepsResponse.rows,
-    },
-    recurrences: {
-      pages: recurrencesResponse.pages,
-      rows: recurrencesResponse.rows,
-    },
-    recurrence_responses: {
-      pages: recurrenceResponsesResponse.pages,
-      rows: recurrenceResponsesResponse.rows,
-    },
-  } satisfies Record<RemoteEntityTable, AccountCacheTableMetrics>;
+  const tables = Object.fromEntries(
+    snapshot.map(({ entityType, response }) => [
+      getRemoteTableName(entityType),
+      { pages: response.pages, rows: response.rows },
+    ]),
+  ) as Record<RemoteEntityTable, AccountCacheTableMetrics>;
   const tableMetrics = Object.values(tables);
 
   return {
@@ -301,140 +271,63 @@ export function refreshAccountCache(
   return refresh;
 }
 
-async function fetchCompleteSnapshot(scope: AppScope) {
-  const [
-    ,
-    categoryTagsResponse,
-    dailyEntriesResponse,
-    checklistItemsResponse,
-    goalGroupsResponse,
-    goalsResponse,
-    goalStepsResponse,
-    recurrencesResponse,
-    recurrenceResponsesResponse,
-  ] = await Promise.all([
+const optionalRemoteEntityTypes = new Set<SyncEntityType>([
+  'area',
+  'goalGroup',
+  'recurrence',
+  'recurrenceAdjustment',
+  'recurrenceResponse',
+]);
+
+interface EntitySnapshot {
+  entityType: SyncEntityType;
+  response: CompleteRemoteSnapshot<RemoteRow>;
+}
+
+async function fetchCompleteSnapshot(
+  scope: AppScope,
+): Promise<EntitySnapshot[]> {
+  const [, ...snapshot] = await Promise.all([
     refreshAccountPreferences(scope),
-    selectRemoteRows<RemoteCategoryTag>('category_tags'),
-    selectRemoteRows<RemoteDailyEntry>('daily_entries'),
-    selectRemoteRows<RemoteChecklistItem>('checklist_items'),
-    selectRemoteRows<RemoteGoalGroup>('goal_groups', {
-      allowMissingTable: true,
-    }),
-    selectRemoteRows<RemoteGoal>('goals'),
-    selectRemoteRows<RemoteGoalStep>('goal_steps'),
-    selectRemoteRows<RemoteRecurrence>('recurrences', {
-      allowMissingTable: true,
-    }),
-    selectRemoteRows<RemoteRecurrenceResponse>('recurrence_responses', {
-      allowMissingTable: true,
-    }),
+    ...accountEntityTypes.map(async (entityType) => ({
+      entityType,
+      response: await selectRemoteRows<RemoteRow>(
+        getRemoteTableName(entityType),
+        { allowMissingTable: optionalRemoteEntityTypes.has(entityType) },
+      ),
+    })),
   ]);
 
-  return {
-    categoryTagsResponse,
-    dailyEntriesResponse,
-    checklistItemsResponse,
-    goalGroupsResponse,
-    goalsResponse,
-    goalStepsResponse,
-    recurrencesResponse,
-    recurrenceResponsesResponse,
-  };
+  return snapshot;
 }
 
 async function mergeCompleteSnapshot(
   scope: AppScope,
   baseline: Awaited<ReturnType<typeof captureAccountCacheBaseline>>,
-  snapshot: Awaited<ReturnType<typeof fetchCompleteSnapshot>>,
+  snapshot: EntitySnapshot[],
 ) {
-  await db.transaction(
-    'rw',
-    [
-      db.categoryTags,
-      db.dailyEntries,
-      db.checklistItems,
-      db.goalGroups,
-      db.goals,
-      db.goalSteps,
-      db.recurrences,
-      db.recurrenceResponses,
-    ],
-    async () => {
-      const protectedIds = await collectPendingEntityClosure(scope.id);
-      for (const [entityType, ids] of baseline.protectedIds) {
-        const current = protectedIds.get(entityType) ?? new Set<string>();
-        for (const id of ids) current.add(id);
-        protectedIds.set(entityType, current);
-      }
+  await db.transaction('rw', getAccountEntityTables(), async () => {
+    const protectedIds = await collectPendingEntityClosure(scope.id);
+    for (const [entityType, ids] of baseline.protectedIds) {
+      const current = protectedIds.get(entityType) ?? new Set<string>();
+      for (const id of ids) current.add(id);
+      protectedIds.set(entityType, current);
+    }
 
-      await mergeSnapshotTables(scope, baseline, snapshot, protectedIds);
-    },
-  );
-}
+    for (const { entityType, response } of snapshot) {
+      const table = getAccountEntityTable(entityType) as unknown as Dexie.Table<
+        CacheEntity,
+        string
+      >;
 
-async function mergeSnapshotTables(
-  scope: AppScope,
-  baseline: Awaited<ReturnType<typeof captureAccountCacheBaseline>>,
-  snapshot: Awaited<ReturnType<typeof fetchCompleteSnapshot>>,
-  protectedIds: Map<SyncEntityType, Set<string>>,
-) {
-  const mergeTable = <T extends CacheEntity, R>(
-    entityType: SyncEntityType,
-    table: Dexie.Table<T, string>,
-    response: CompleteRemoteSnapshot<R>,
-    toLocal: (row: R) => T,
-  ) =>
-    mergeRemoteRows({
-      scope,
-      table,
-      rows: response.data,
-      toLocal,
-      baseline: baseline.versions.get(table.name),
-      protectedIds: protectedIds.get(entityType),
-    });
-  await mergeTable(
-    'categoryTag',
-    db.categoryTags,
-    snapshot.categoryTagsResponse,
-    (row) => categoryTagFromRemote(scope, row),
-  );
-  await mergeTable(
-    'dailyEntry',
-    db.dailyEntries,
-    snapshot.dailyEntriesResponse,
-    (row) => dailyEntryFromRemote(scope, row),
-  );
-  await mergeTable(
-    'checklistItem',
-    db.checklistItems,
-    snapshot.checklistItemsResponse,
-    (row) => checklistItemFromRemote(scope, row),
-  );
-  await mergeTable(
-    'goalGroup',
-    db.goalGroups,
-    snapshot.goalGroupsResponse,
-    (row) => goalGroupFromRemote(scope, row),
-  );
-  await mergeTable('goal', db.goals, snapshot.goalsResponse, (row) =>
-    goalFromRemote(scope, row),
-  );
-  await mergeTable(
-    'goalStep',
-    db.goalSteps,
-    snapshot.goalStepsResponse,
-    (row) => goalStepFromRemote(scope, row),
-  );
-  await mergeTable(
-    'recurrence',
-    db.recurrences,
-    snapshot.recurrencesResponse,
-    (row) => recurrenceFromRemote(scope, row),
-  );
-  await mergeTable(
-    'recurrenceResponse',
-    db.recurrenceResponses,
-    snapshot.recurrenceResponsesResponse,
-    (row) => recurrenceResponseFromRemote(scope, row),
-  );
+      await mergeRemoteRows({
+        scope,
+        table,
+        rows: response.data,
+        toLocal: (row) => entityFromRemote(scope, entityType, row),
+        baseline: baseline.versions.get(table.name),
+        protectedIds: protectedIds.get(entityType),
+      });
+    }
+  });
 }

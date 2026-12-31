@@ -7,6 +7,7 @@ import { Tooltip } from '@/components/ui';
 import { useAnchoredMenu } from '@/hooks/use-anchored-menu';
 import type { CategoryTagSurface } from '@/lib/domain';
 import { useAppContext } from '@/providers';
+import { useAreaCategoryTags } from './category-area-scope';
 import { useCategoryTags } from './use-category-tags';
 
 const defaultMenuPreferredWidth = 248;
@@ -167,7 +168,10 @@ export function CategoryAssignmentMenu({
   onAssign: (categoryTagId: string | null) => Promise<void> | void;
 }) {
   const { scope } = useAppContext();
-  const categoryTags = useCategoryTags(scope, surface);
+  const categoryTags = useAreaCategoryTags(
+    useCategoryTags(scope, surface),
+    selectedCategoryTagId,
+  );
   const selectedCategory = categoryTags.find(
     (tag) => tag.id === selectedCategoryTagId,
   );

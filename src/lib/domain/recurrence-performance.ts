@@ -1,5 +1,6 @@
 import {
   getContentAt,
+  getPlanAt,
   getRuleAt,
   isCalendarDate,
   matchesRule,
@@ -115,7 +116,8 @@ function getItemAnswers(
     if (
       response.recurrenceId === recurrence.id &&
       response.itemId === itemId &&
-      response.deletedAt === null
+      response.deletedAt === null &&
+      !getPlanAt(recurrence.schedule, response.date)
     ) {
       answers.set(response.date, {
         quantity: response.quantity ?? null,

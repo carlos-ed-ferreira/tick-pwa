@@ -23,6 +23,8 @@ remove o progresso; não há expiração deliberada dos dados.
 - Somente usuários autorizados em `account_access` usam a persistência remota.
 - O servidor deriva identidade da sessão e aplica ownership por RLS.
 - `user:<supabaseUserId>` nunca lê nem grava dados de outra conta.
+- Áreas pertencem ao escopo: guest e cada conta têm as suas, com os mesmos
+  recursos.
 - Alternar modo ou conta não mistura escopos, importa dados ou limpa a origem.
 - Nas contas habilitadas para lotes, entidades funcionais usam outbox durável,
   feedback e retry. Contas fora da coorte usam fila legada em memória, e

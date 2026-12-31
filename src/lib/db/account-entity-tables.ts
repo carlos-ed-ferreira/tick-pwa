@@ -12,6 +12,7 @@ export interface PersistedAccountEntity {
 }
 
 export const accountEntityTypes: SyncEntityType[] = [
+  'area',
   'categoryTag',
   'dailyEntry',
   'checklistItem',
@@ -19,39 +20,29 @@ export const accountEntityTypes: SyncEntityType[] = [
   'goal',
   'goalStep',
   'recurrence',
+  'recurrenceAdjustment',
   'recurrenceResponse',
 ];
 
+const entityTables: Record<SyncEntityType, () => Table> = {
+  area: () => db.areas,
+  categoryTag: () => db.categoryTags,
+  dailyEntry: () => db.dailyEntries,
+  checklistItem: () => db.checklistItems,
+  goalGroup: () => db.goalGroups,
+  goal: () => db.goals,
+  goalStep: () => db.goalSteps,
+  recurrence: () => db.recurrences,
+  recurrenceAdjustment: () => db.recurrenceAdjustments,
+  recurrenceResponse: () => db.recurrenceResponses,
+};
+
 export function getAccountEntityTable(entityType: SyncEntityType) {
-  if (entityType === 'categoryTag') {
-    return db.categoryTags as Table<PersistedAccountEntity, string>;
-  }
+  return entityTables[entityType]() as Table<PersistedAccountEntity, string>;
+}
 
-  if (entityType === 'dailyEntry') {
-    return db.dailyEntries as Table<PersistedAccountEntity, string>;
-  }
-
-  if (entityType === 'checklistItem') {
-    return db.checklistItems as Table<PersistedAccountEntity, string>;
-  }
-
-  if (entityType === 'goalGroup') {
-    return db.goalGroups as Table<PersistedAccountEntity, string>;
-  }
-
-  if (entityType === 'goal') {
-    return db.goals as Table<PersistedAccountEntity, string>;
-  }
-
-  if (entityType === 'recurrence') {
-    return db.recurrences as Table<PersistedAccountEntity, string>;
-  }
-
-  if (entityType === 'recurrenceResponse') {
-    return db.recurrenceResponses as Table<PersistedAccountEntity, string>;
-  }
-
-  return db.goalSteps as Table<PersistedAccountEntity, string>;
+export function getAccountEntityTables() {
+  return accountEntityTypes.map(getAccountEntityTable);
 }
 
 export function createOperationId(): string {
@@ -108,7 +99,10 @@ export function getReferencedAccountEntities(
     return toReference(entity, 'categoryTagId', 'categoryTag');
   }
 
-  if (entityType === 'recurrenceResponse') {
+  if (
+    entityType === 'recurrenceAdjustment' ||
+    entityType === 'recurrenceResponse'
+  ) {
     return toReference(entity, 'recurrenceId', 'recurrence');
   }
 

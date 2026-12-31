@@ -8,7 +8,7 @@ function RedirectToCalendar() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace('/calendar');
+    router.replace('/calendar?view=day');
   }, [router]);
 
   return null;

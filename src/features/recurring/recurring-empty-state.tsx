@@ -6,6 +6,7 @@ import {
   taskListSurfaceClassName,
 } from '@/components/app';
 import { CategoryManagerAction } from '@/features/categories';
+import { RoutineImportAction } from './routine-import';
 import { useAppContext } from '@/providers';
 
 function noop() {}
@@ -14,19 +15,19 @@ export function RecurringEmptyState({ onCreate }: { onCreate: () => void }) {
   const labels = useAppContext().dictionary.recurring;
 
   return (
-    <section
-      aria-label={labels.overviewTitle}
-      className="flex flex-col gap-3 pt-4 sm:pt-5 lg:pt-6"
-    >
+    <section aria-label={labels.overviewTitle} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-[#fff9f2]">
           {labels.overviewTitle}
         </h2>
-        <CategoryManagerAction
-          className={filledMediumPillControlClassName}
-          surface="recurrence"
-          title={labels.categoriesTitle}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <RoutineImportAction />
+          <CategoryManagerAction
+            className={filledMediumPillControlClassName}
+            surface="recurrence"
+            title={labels.categoriesTitle}
+          />
+        </div>
       </div>
       <div className={taskListSurfaceClassName}>
         <TreeListPanel

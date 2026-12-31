@@ -88,7 +88,7 @@ vi.mock('@/features/auth', () => ({
 }));
 
 vi.mock('@/features/calendar', () => ({
-  CalendarMonth: () => <div data-testid="calendar-month" />,
+  MyDay: () => <div data-testid="calendar-month" />,
 }));
 
 vi.mock('@/features/categories', () => ({
@@ -113,7 +113,7 @@ afterEach(() => {
 
 describe('navigation labels and icons', () => {
   it('shows the updated pt-BR calendar label in the dictionary', () => {
-    expect(ptBRDictionary.navigation.calendar).toBe('Tarefas do dia');
+    expect(ptBRDictionary.navigation.calendar).toBe('Meu dia');
   });
 
   it('renders the goals navigation icon as a target arrow on both pages', async () => {
@@ -152,7 +152,7 @@ describe('navigation labels and icons', () => {
         [...(navigation?.querySelectorAll('a') ?? [])].map((link) =>
           link.getAttribute('href'),
         ),
-      ).toEqual(['/recurring', '/calendar', '/goals']);
+      ).toEqual(['/recurring', '/calendar?view=day', '/goals']);
       expect(
         navigation?.querySelector('[data-testid="sync-control"]'),
       ).toBeNull();
@@ -169,7 +169,7 @@ describe('navigation labels and icons', () => {
 
     const { container } = render(<CalendarPage />);
     const selector = container.querySelector('.app-bottom-nav');
-    const activeLink = screen.getByRole('link', { name: 'Tarefas do dia' });
+    const activeLink = screen.getByRole('link', { name: 'Meu dia' });
     const inactiveLink = screen.getByRole('link', { name: 'Metas' });
 
     expect(selector).toHaveClass('rounded-full');
@@ -206,9 +206,7 @@ describe('touch navigation bar', () => {
     const { container } = render(<CalendarPage />);
 
     expect(screen.getAllByRole('link', { name: 'Metas' })).toHaveLength(1);
-    expect(
-      screen.getAllByRole('link', { name: 'Tarefas do dia' }),
-    ).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Meu dia' })).toHaveLength(1);
     expect(container.querySelectorAll('.app-bottom-nav')).toHaveLength(1);
   });
 

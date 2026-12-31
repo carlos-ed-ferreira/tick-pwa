@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -7,6 +8,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enDictionary } from '@/lib/i18n/dictionaries/en';
 import { ChecklistSurface } from '@/features/checklist/checklist-surface';
 import { db } from '@/lib/db/database';
 import { setScopedPreference } from '@/lib/db/scoped-preferences';
@@ -71,6 +73,9 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/providers', () => ({
   useAppContext: () => ({
     dictionary: {
+      areas: enDictionary.areas,
+      day: enDictionary.day,
+      routines: enDictionary.routines,
       actions: {
         cancel: 'Cancel',
         delete: 'Delete',
@@ -152,6 +157,7 @@ vi.mock('@/providers', () => ({
 }));
 
 vi.mock('@/features/categories', () => ({
+  CategoryAreaScope: ({ children }: { children: ReactNode }) => children,
   CategoryAssignmentMenu: () => null,
   useCategoryTags: () => useCategoryTagsMock(),
 }));
@@ -481,6 +487,7 @@ describe('ChecklistSurface delete confirmation', () => {
 
     fireEvent.click(sortButton);
     expect(reorderChecklistItemsByScheduledTimeMock).toHaveBeenCalledWith({
+      area: 'all',
       scope: {
         id: 'guest:test',
         kind: 'guest',
@@ -715,6 +722,7 @@ describe('ChecklistSurface delete confirmation', () => {
         parentId: null,
         afterItemId: 'item-Original task',
         scheduledTime: null,
+        areaId: null,
         bold: false,
         text: 'Draft task',
       });

@@ -4,51 +4,69 @@ import type {
   Recurrence,
   RecurrenceContent,
   RecurrenceMeasure,
-  RecurrenceQuantity,
-  RecurrenceResponse,
-  RecurrenceResponseStatus,
-  RecurrenceRule,
+  RecurrenceProgram,
 } from '@/lib/domain';
 import {
   appendScheduleSegment,
-  buildRecurrenceResponseId,
-  canRespondOnDate,
   createId,
-  getItemMeasure,
-  getOccurrencesForDate,
-  getQuantityStatus,
+  getLatestPlan,
+  isCategoryAllowedInArea,
   isMeasurableItem,
   isRecurrencePaused,
   isSameRecurrenceContent,
+  normalizeFlexiblePlan,
   normalizeMeasureUnit,
   pauseSchedule,
   pickRecurrenceContent,
   replaceContentForward,
   resumeSchedule,
-  validateQuantityValue,
+  validateFlexiblePlan,
   validateRecurrenceMeasure,
   validateRecurrenceRule,
 } from '@/lib/domain';
-import { addLocalDays } from '@/lib/time';
-import { persistAccountEntityChange } from './account-persistence';
-import { db } from './database';
 import {
-  createSyncMetadata,
-  createTimestamp,
-  getEntitySyncStatus,
-} from './entity-metadata';
+  UTC_TIMEZONE,
+  addLocalDays,
+  getBrowserTimezone,
+  getTodayKey,
+} from '@/lib/time';
+import { createCategoryAreaResolver } from './category-area';
+import { db } from './database';
+import { createSyncMetadata, createTimestamp } from './entity-metadata';
+import { touchEntity } from './entity-persistence';
+import {
+  getRecurrenceAdjustments,
+  getRecurrenceResponses,
+  getScopedRecurrence,
+  persistAdjustment,
+  persistRecurrence,
+  persistResponse,
+} from './recurrence-store';
 
 export type RecurrenceContentMode = 'all' | 'forward';
 
-function assertValidRule(rule: RecurrenceRule): void {
-  if (validateRecurrenceRule(rule) !== null) {
+function normalizeProgram(program: RecurrenceProgram): RecurrenceProgram {
+  if (program.kind === 'flexible') {
+    const plan = normalizeFlexiblePlan(program);
+
+    if (validateFlexiblePlan(plan) !== null) {
+      throw new Error('invalid_recurrence_plan');
+    }
+
+    return plan;
+  }
+
+  if (validateRecurrenceRule(program) !== null) {
     throw new Error('invalid_recurrence_rule');
   }
+
+  return program;
 }
 
 async function resolveCategoryTagId(
   scope: AppScope,
   categoryTagId: string | null,
+  areaId: string | null | undefined,
 ): Promise<string | null> {
   if (!categoryTagId) {
     return null;
@@ -59,7 +77,8 @@ async function resolveCategoryTagId(
   return categoryTag &&
     categoryTag.scopeId === scope.id &&
     categoryTag.deletedAt === null &&
-    categoryTag.surface === 'recurrence'
+    categoryTag.surface === 'recurrence' &&
+    isCategoryAllowedInArea(categoryTag, areaId)
     ? categoryTag.id
     : null;
 }
@@ -87,6 +106,7 @@ function normalizeMeasure(
 async function normalizeContent(
   scope: AppScope,
   content: RecurrenceContent,
+  areaId: string | null | undefined,
 ): Promise<RecurrenceContent> {
   const text = content.text.trim();
 
@@ -99,7 +119,11 @@ async function normalizeContent(
   return {
     ...picked,
     text,
-    categoryTagId: await resolveCategoryTagId(scope, content.categoryTagId),
+    categoryTagId: await resolveCategoryTagId(
+      scope,
+      content.categoryTagId,
+      areaId,
+    ),
     children: picked.children.map((child) => ({
       ...child,
       measure: normalizeMeasure(
@@ -120,87 +144,29 @@ function getMeasureKey(content: RecurrenceContent): string {
   ]);
 }
 
-async function getScopedRecurrence(
-  scope: AppScope,
-  recurrenceId: string,
-): Promise<Recurrence | null> {
-  const recurrence = await db.recurrences.get(recurrenceId);
-
-  return recurrence &&
-    recurrence.scopeId === scope.id &&
-    recurrence.deletedAt === null
-    ? recurrence
+function getProgramStart(
+  program: RecurrenceProgram,
+  today: LocalDateString | undefined,
+): LocalDateString | null {
+  return program.kind === 'flexible'
+    ? (today ?? getTodayKey(getBrowserTimezone() ?? UTC_TIMEZONE))
     : null;
 }
 
-function getRecurrenceResponses(
-  scope: AppScope,
-  recurrenceId: string,
-): Promise<RecurrenceResponse[]> {
-  return db.recurrenceResponses
-    .where('[scopeId+recurrenceId]')
-    .equals([scope.id, recurrenceId])
-    .toArray();
-}
-
-function touchEntity<T extends Recurrence | RecurrenceResponse>(
-  scope: AppScope,
-  entity: T,
-): T {
-  const now = createTimestamp();
-
-  return {
-    ...entity,
-    updatedAt: now,
-    syncStatus: getEntitySyncStatus(scope),
-    clientUpdatedAt: now,
-  };
-}
-
-async function persistRecurrence(
-  scope: AppScope,
-  recurrence: Recurrence,
-  changedFields: string[],
-): Promise<void> {
-  await db.recurrences.put(recurrence);
-  await persistAccountEntityChange({
-    scope,
-    entityType: 'recurrence',
-    entityId: recurrence.id,
-    operation: recurrence.deletedAt ? 'delete' : 'upsert',
-    payload: recurrence as unknown as Record<string, unknown>,
-    changedFields,
-    baseRevision: recurrence.remoteRevision,
-  });
-}
-
-async function persistResponse(
-  scope: AppScope,
-  response: RecurrenceResponse,
-  changedFields: string[],
-): Promise<void> {
-  await db.recurrenceResponses.put(response);
-  await persistAccountEntityChange({
-    scope,
-    entityType: 'recurrenceResponse',
-    entityId: response.id,
-    operation: response.deletedAt ? 'delete' : 'upsert',
-    payload: response as unknown as Record<string, unknown>,
-    changedFields,
-    baseRevision: response.remoteRevision,
-  });
-}
-
 export async function createRecurrence({
+  areaId = null,
   content,
   rule,
   scope,
+  today,
 }: {
+  areaId?: string | null;
   content: RecurrenceContent;
-  rule: RecurrenceRule;
+  rule: RecurrenceProgram;
   scope: AppScope;
+  today?: LocalDateString;
 }): Promise<Recurrence> {
-  assertValidRule(rule);
+  const program = normalizeProgram(rule);
 
   return db.transaction(
     'rw',
@@ -212,8 +178,9 @@ export async function createRecurrence({
       const recurrence: Recurrence = {
         id: createId(),
         scopeId: scope.id,
-        ...(await normalizeContent(scope, content)),
-        schedule: [{ from: null, rule }],
+        areaId,
+        ...(await normalizeContent(scope, content, areaId)),
+        schedule: [{ from: getProgramStart(program, today), rule: program }],
         contentHistory: [],
         createdAt: now,
         updatedAt: now,
@@ -221,16 +188,7 @@ export async function createRecurrence({
         ...createSyncMetadata(scope, now),
       };
 
-      await db.recurrences.add(recurrence);
-      await persistAccountEntityChange({
-        scope,
-        entityType: 'recurrence',
-        entityId: recurrence.id,
-        operation: 'upsert',
-        payload: recurrence as unknown as Record<string, unknown>,
-        changedFields: ['created'],
-        baseRevision: null,
-      });
+      await persistRecurrence(scope, recurrence, ['created']);
 
       return recurrence;
     },
@@ -263,7 +221,7 @@ async function applyContentChange({
   scope: AppScope;
   today: LocalDateString;
 }): Promise<Recurrence> {
-  const nextContent = await normalizeContent(scope, content);
+  const nextContent = await normalizeContent(scope, content, recurrence.areaId);
 
   if (isSameRecurrenceContent(recurrence, nextContent)) {
     return recurrence;
@@ -289,18 +247,23 @@ async function applyContentChange({
     : { ...recurrence, ...nextContent, contentHistory: [] };
 }
 
-function applyRuleChange(
+async function applyRuleChange(
+  scope: AppScope,
   recurrence: Recurrence,
-  rule: RecurrenceRule | undefined,
+  rule: RecurrenceProgram | undefined,
   today: LocalDateString,
-): Recurrence {
+): Promise<Recurrence> {
   if (!rule || isRecurrencePaused(recurrence.schedule)) {
     return recurrence;
   }
 
-  assertValidRule(rule);
-
-  const schedule = appendScheduleSegment(recurrence.schedule, today, rule);
+  const program = normalizeProgram(rule);
+  const isFlexible =
+    program.kind === 'flexible' || getLatestPlan(recurrence.schedule) !== null;
+  const from = isFlexible
+    ? await resolveForwardCut(scope, recurrence.id, today)
+    : today;
+  const schedule = appendScheduleSegment(recurrence.schedule, from, program);
 
   return schedule === recurrence.schedule
     ? recurrence
@@ -318,7 +281,7 @@ export async function updateRecurrence({
   content?: RecurrenceContent;
   contentMode?: RecurrenceContentMode;
   recurrenceId: string;
-  rule?: RecurrenceRule;
+  rule?: RecurrenceProgram;
   scope: AppScope;
   today: LocalDateString;
 }): Promise<void> {
@@ -341,7 +304,7 @@ export async function updateRecurrence({
             today,
           })
         : recurrence;
-      const updated = applyRuleChange(withContent, rule, today);
+      const updated = await applyRuleChange(scope, withContent, rule, today);
 
       if (updated !== recurrence) {
         await persistRecurrence(scope, touchEntity(scope, updated), [
@@ -415,6 +378,7 @@ export async function softDeleteRecurrence({
     'rw',
     db.syncOutbox,
     db.recurrences,
+    db.recurrenceAdjustments,
     db.recurrenceResponses,
     async () => {
       const recurrence = await getScopedRecurrence(scope, recurrenceId);
@@ -424,6 +388,7 @@ export async function softDeleteRecurrence({
       }
 
       const responses = await getRecurrenceResponses(scope, recurrenceId);
+      const adjustments = await getRecurrenceAdjustments(scope, recurrenceId);
       const deletedAt = createTimestamp();
 
       await persistRecurrence(
@@ -431,6 +396,16 @@ export async function softDeleteRecurrence({
         touchEntity(scope, { ...recurrence, deletedAt }),
         ['deletedAt'],
       );
+
+      for (const adjustment of adjustments) {
+        if (adjustment.deletedAt === null) {
+          await persistAdjustment(
+            scope,
+            touchEntity(scope, { ...adjustment, deletedAt }),
+            ['deletedAt'],
+          );
+        }
+      }
 
       for (const response of responses) {
         if (response.deletedAt === null) {
@@ -445,205 +420,56 @@ export async function softDeleteRecurrence({
   );
 }
 
-async function getAnswerableContent({
-  date,
-  itemId,
-  recurrence,
+export async function setRecurrencesArea({
+  areaId,
+  recurrenceIds,
   scope,
 }: {
-  date: LocalDateString;
-  itemId: string | null;
-  recurrence: Recurrence;
+  areaId: string | null;
+  recurrenceIds: readonly string[];
   scope: AppScope;
-}): Promise<RecurrenceContent | null> {
-  const [occurrence] = getOccurrencesForDate({
-    date,
-    recurrences: [recurrence],
-    responses: await getRecurrenceResponses(scope, recurrence.id),
-  });
-
-  if (
-    !occurrence ||
-    (itemId !== null &&
-      !occurrence.content.children.some((child) => child.id === itemId))
-  ) {
-    return null;
-  }
-
-  return occurrence.content;
-}
-
-interface ResponseAnswer {
-  quantity: RecurrenceQuantity | null;
-  status: RecurrenceResponseStatus;
-}
-
-function isSameAnswer(
-  existing: RecurrenceResponse | undefined,
-  answer: ResponseAnswer | null,
-): boolean {
-  if (!existing || existing.deletedAt) {
-    return answer === null;
-  }
-
-  return (
-    answer !== null &&
-    existing.status === answer.status &&
-    JSON.stringify(existing.quantity ?? null) ===
-      JSON.stringify(answer.quantity)
-  );
-}
-
-async function writeResponse({
-  answer,
-  date,
-  itemId,
-  recurrenceId,
-  scope,
-}: {
-  answer: ResponseAnswer | null;
-  date: LocalDateString;
-  itemId: string | null;
-  recurrenceId: string;
-  scope: AppScope;
-}): Promise<void> {
-  const id = buildRecurrenceResponseId({
-    date,
-    itemId,
-    recurrenceId,
-    scopeId: scope.id,
-  });
-  const existing = await db.recurrenceResponses.get(id);
-
-  if (isSameAnswer(existing, answer)) {
-    return;
-  }
-
-  if (!existing) {
-    const now = createTimestamp();
-
-    await persistResponse(
-      scope,
-      {
-        id,
-        scopeId: scope.id,
-        recurrenceId,
-        date,
-        itemId,
-        ...(answer as ResponseAnswer),
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-        ...createSyncMetadata(scope, now),
-      },
-      ['created'],
-    );
-    return;
-  }
-
-  const next = touchEntity(scope, existing);
-
-  await persistResponse(
-    scope,
-    answer
-      ? { ...next, ...answer, deletedAt: null }
-      : { ...next, deletedAt: next.updatedAt },
-    ['status', 'quantity', 'deletedAt'],
-  );
-}
-
-function respond(
-  {
-    date,
-    itemId,
-    recurrenceId,
-    scope,
-    today,
-  }: {
-    date: LocalDateString;
-    itemId: string | null;
-    recurrenceId: string;
-    scope: AppScope;
-    today: LocalDateString;
-  },
-  resolveAnswer: (
-    measure: RecurrenceMeasure | null,
-  ) => ResponseAnswer | null | false,
-): Promise<boolean> {
-  if (!canRespondOnDate(date, today)) {
-    return Promise.resolve(false);
-  }
-
+}): Promise<{ clearedCategories: number; moved: number }> {
   return db.transaction(
     'rw',
     db.syncOutbox,
     db.recurrences,
-    db.recurrenceResponses,
+    db.categoryTags,
     async () => {
-      const recurrence = await getScopedRecurrence(scope, recurrenceId);
-      const content = recurrence
-        ? await getAnswerableContent({ date, itemId, recurrence, scope })
-        : null;
+      const resolveCategory = await createCategoryAreaResolver(
+        scope,
+        'recurrence',
+        areaId,
+      );
+      const result = { clearedCategories: 0, moved: 0 };
 
-      if (!content) {
-        return false;
+      for (const recurrenceId of new Set(recurrenceIds)) {
+        const recurrence = await getScopedRecurrence(scope, recurrenceId);
+
+        if (!recurrence || (recurrence.areaId ?? null) === areaId) {
+          continue;
+        }
+
+        const categoryTagId = resolveCategory(recurrence.categoryTagId);
+
+        await persistRecurrence(
+          scope,
+          touchEntity(scope, {
+            ...recurrence,
+            areaId,
+            categoryTagId,
+            contentHistory: recurrence.contentHistory.map((snapshot) => ({
+              ...snapshot,
+              categoryTagId: resolveCategory(snapshot.categoryTagId),
+            })),
+          }),
+          ['areaId', 'categoryTagId', 'contentHistory'],
+        );
+        result.moved += 1;
+        result.clearedCategories +=
+          recurrence.categoryTagId && !categoryTagId ? 1 : 0;
       }
 
-      const answer = resolveAnswer(getItemMeasure(content, itemId));
-
-      if (answer === false) {
-        return false;
-      }
-
-      await writeResponse({ answer, date, itemId, recurrenceId, scope });
-
-      return true;
+      return result;
     },
   );
-}
-
-export function setRecurrenceResponse({
-  status,
-  ...target
-}: {
-  date: LocalDateString;
-  itemId: string | null;
-  recurrenceId: string;
-  scope: AppScope;
-  status: RecurrenceResponseStatus | null;
-  today: LocalDateString;
-}): Promise<boolean> {
-  return respond(target, (measure) => {
-    if (measure && status !== null) {
-      return false;
-    }
-
-    return status === null ? null : { quantity: null, status };
-  });
-}
-
-export function setRecurrenceQuantity({
-  value,
-  ...target
-}: {
-  date: LocalDateString;
-  itemId: string | null;
-  recurrenceId: string;
-  scope: AppScope;
-  today: LocalDateString;
-  value: number | null;
-}): Promise<boolean> {
-  return respond(target, (measure) => {
-    if (value === null) {
-      return null;
-    }
-
-    if (!measure || !validateQuantityValue(value)) {
-      return false;
-    }
-
-    const quantity = { ...measure, value };
-
-    return { quantity, status: getQuantityStatus(quantity) };
-  });
 }

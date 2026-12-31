@@ -19,7 +19,8 @@ import {
   type TaskTreeRowActionPreferences,
 } from '@/components/app';
 import { Dialog, IconButton, ModalActionButton, toast } from '@/components/ui';
-import { useCategoryTags } from '@/features/categories';
+import { useAreaDestination, useAreas } from '@/features/areas';
+import { CategoryAreaScope, useCategoryTags } from '@/features/categories';
 import { useTreeSelection } from '@/hooks/use-tree-selection';
 import { useCompletionStates } from '@/hooks/use-completion-states';
 import { useTaskTreeRowActionPreferences } from '@/hooks/use-task-tree-row-action-visibility';
@@ -37,6 +38,7 @@ import { formatSelectionLabel } from '@/lib/i18n';
 import type { WeekdayIndex } from '@/lib/time';
 import { getDatesInRangeForWeekdays, parseDateInputValue } from '@/lib/time';
 import { useAppContext } from '@/providers';
+import { BulkAreaDestination, BulkClearDescription } from './bulk-area-fields';
 import {
   assignBulkChecklistDraftItemCategory,
   buildVisibleBulkChecklistDraftRows,
@@ -74,6 +76,8 @@ export function BulkCalendarEditor({
   onClose: () => void;
 }) {
   const { dictionary, locale, scope, timezonePreference } = useAppContext();
+  const { filter } = useAreas();
+  const { areaId, resetArea, selectArea } = useAreaDestination();
   const isCreateMode = mode === 'create';
   const [draftItems, setDraftItems] = useState<BulkChecklistDraftItem[]>([]);
   const [startDateInput, setStartDateInput] = useState('');
@@ -90,8 +94,9 @@ export function BulkCalendarEditor({
     setStartDateInput('');
     setEndDateInput('');
     setSelectedWeekdays([]);
+    resetArea();
     setIsSubmitting(false);
-  }, []);
+  }, [resetArea]);
 
   const handleClose = useCallback(() => {
     resetEditor();
@@ -172,6 +177,7 @@ export function BulkCalendarEditor({
 
       try {
         await applyChecklistTemplateToDateRange({
+          areaId,
           scope,
           startDate: rangeSelection.startDate,
           endDate: rangeSelection.endDate,
@@ -189,6 +195,7 @@ export function BulkCalendarEditor({
       }
     },
     [
+      areaId,
       dictionary.calendar.bulkCreated,
       dictionary.calendar.bulkRequireItems,
       handleClose,
@@ -218,6 +225,7 @@ export function BulkCalendarEditor({
 
     try {
       await clearChecklistItemsFromDateRange({
+        area: filter,
         scope,
         startDate: rangeSelection.startDate,
         endDate: rangeSelection.endDate,
@@ -227,7 +235,7 @@ export function BulkCalendarEditor({
     } finally {
       setIsSubmitting(false);
     }
-  }, [handleClose, scope, validateBulkDateRange]);
+  }, [handleClose, scope, validateBulkDateRange, filter]);
 
   return (
     <Dialog
@@ -269,41 +277,33 @@ export function BulkCalendarEditor({
                 {dictionary.calendar.bulkAllWeekdaysHint}
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-              {weekdayOptions.map((weekday) => {
-                const isSelected = selectedWeekdays.includes(weekday);
-
-                return (
-                  <button
-                    key={weekday}
-                    type="button"
-                    aria-pressed={isSelected}
-                    className={`h-8 rounded-full px-3 text-sm font-medium shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0c38e] ${
-                      isSelected
-                        ? 'bg-[#f0c38e] text-[#253241] shadow-[0_12px_24px_rgba(240,195,142,0.16)]'
-                        : 'bg-white/8 text-[#aebac8] hover:bg-[#f0c38e]/14 hover:text-[#fff9f2]'
-                    }`}
-                    onClick={() => toggleWeekday(weekday)}
-                  >
-                    {dictionary.calendar.weekdays[weekday]}
-                  </button>
-                );
-              })}
-            </div>
+            <BulkWeekdays
+              selected={selectedWeekdays}
+              onToggle={toggleWeekday}
+            />
           </div>
         </div>
 
         {isCreateMode ? (
-          <BulkChecklistSurface
-            draftItems={draftItems}
-            setDraftItems={setDraftItems}
-          />
+          <CategoryAreaScope areaId={areaId}>
+            <BulkAreaDestination
+              areaId={areaId}
+              setDraftItems={setDraftItems}
+              onSelect={selectArea}
+            />
+            <BulkChecklistSurface
+              draftItems={draftItems}
+              setDraftItems={setDraftItems}
+            />
+          </CategoryAreaScope>
         ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center gap-3 rounded-xl bg-rose-400/[0.08] p-6 text-center text-sm font-medium leading-6 text-rose-100">
             <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-rose-300/12 text-rose-100">
               <Trash2 aria-hidden="true" className="size-5" />
             </span>
-            <span>{dictionary.calendar.bulkClearDescription}</span>
+            <span>
+              <BulkClearDescription />
+            </span>
           </div>
         )}
 
@@ -357,6 +357,40 @@ export function BulkCalendarEditor({
         </div>
       </div>
     </Dialog>
+  );
+}
+
+function BulkWeekdays({
+  selected,
+  onToggle,
+}: {
+  selected: WeekdayIndex[];
+  onToggle: (weekday: WeekdayIndex) => void;
+}) {
+  const { dictionary } = useAppContext();
+
+  return (
+    <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+      {weekdayOptions.map((weekday) => {
+        const isSelected = selected.includes(weekday);
+
+        return (
+          <button
+            key={weekday}
+            type="button"
+            aria-pressed={isSelected}
+            className={`h-8 rounded-full px-3 text-sm font-medium shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0c38e] ${
+              isSelected
+                ? 'bg-[#f0c38e] text-[#253241] shadow-[0_12px_24px_rgba(240,195,142,0.16)]'
+                : 'bg-white/8 text-[#aebac8] hover:bg-[#f0c38e]/14 hover:text-[#fff9f2]'
+            }`}
+            onClick={() => onToggle(weekday)}
+          >
+            {dictionary.calendar.weekdays[weekday]}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
