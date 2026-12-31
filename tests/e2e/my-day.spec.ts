@@ -161,6 +161,13 @@ test.describe('my day', () => {
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(title);
 
     await page.getByRole('button', { exact: true, name: 'Add task' }).click();
+    const draft = page
+      .getByTestId('task-list-surface')
+      .locator('[data-checklist-input="true"]')
+      .last();
+
+    await expect(draft).toHaveValue('');
+    await expect(draft).toBeFocused();
     await page.keyboard.type('Plan sprint');
     await page.keyboard.press('Tab');
     await area(page, 'Personal').click();
