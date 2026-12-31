@@ -19,13 +19,12 @@ async function addTask(page: Page, title: string) {
   await firstChecklistInput(page).press('Enter');
 }
 
-async function resumeAndConfirmMutation(
-  context: BrowserContext,
+function waitForMutation(
   page: Page,
   entityType: string,
-  expected: Record<string, string>,
+  expected: Record<string, string> = {},
 ) {
-  const acknowledged = page.waitForResponse((response) => {
+  return page.waitForResponse((response) => {
     const request = response.request();
     if (
       !response.url().endsWith('/rpc/apply_account_operation_batch') ||
@@ -47,6 +46,15 @@ async function resumeAndConfirmMutation(
         ),
     );
   });
+}
+
+async function resumeAndConfirmMutation(
+  context: BrowserContext,
+  page: Page,
+  entityType: string,
+  expected: Record<string, string>,
+) {
+  const acknowledged = waitForMutation(page, entityType, expected);
   await context.setOffline(false);
   await acknowledged;
   await expect
@@ -301,7 +309,12 @@ test('converges areas and an adjusted flexible routine between two sessions', as
     ).toBeVisible();
     await left.keyboard.press('Escape');
     await area(left).click();
+    const taskSaved = waitForMutation(left, 'checklistItem', {
+      text: taskName,
+    });
+
     await addTask(left, taskName);
+    await taskSaved;
 
     await left.goto('http://127.0.0.1:3102/recurring?view=activities');
     await left.getByRole('button', { name: 'Import plan' }).click();
@@ -321,8 +334,13 @@ test('converges areas and an adjusted flexible routine between two sessions', as
         version: 1,
       }),
     );
+    const routineSaved = waitForMutation(left, 'recurrence', {
+      text: routineName,
+    });
+
     await dialog.getByRole('button', { name: 'Import plan' }).click();
     await expect(dialog).toHaveCount(0);
+    await routineSaved;
     await expect(synced(left)).toBeVisible();
 
     await signIn(right, '2026-11-06');
@@ -346,9 +364,14 @@ test('converges areas and an adjusted flexible routine between two sessions', as
     await second.setOffline(false);
     await reopened;
     await expect(routine(right)).toContainText('Walk');
+    const recordSaved = waitForMutation(right, 'recurrenceResponse', {
+      status: 'done',
+    });
+
     await routine(right)
       .getByRole('button', { name: /^Complete/ })
       .click();
+    await recordSaved;
     await expect(synced(right)).toBeVisible();
     await left.reload();
     await expect(
