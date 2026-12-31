@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, GripVertical } from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -8,6 +8,7 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import {
   AutoResizeTextarea,
@@ -28,26 +29,24 @@ import {
   type TaskCompletionValues,
 } from '@/lib/domain';
 import {
-  formatDateInputValue,
-  parseDateInputValue,
-  formatShortDate,
   formatScheduledTime,
   parseTimeInput,
   maskTimeInput,
   isTimeInputComplete,
 } from '@/lib/time';
 import { useAppContext } from '@/providers';
-import { DatePicker } from './date-picker';
 import { TaskCompletionCheckbox } from './task-completion-checkbox';
 import { TaskTreeActionGroup } from './task-tree-action-group';
 import { TaskTreeCategoryChip } from './task-tree-category-chip';
 import { TaskTreeCollapseButton } from './task-tree-collapse-button';
+import type { RenderExtraMenuItem } from './task-tree-extra-menu-item';
 import { TaskTreeInlineActions } from './task-tree-inline-actions';
 import { getTaskTreeRowAvailability } from './task-tree-row-availability';
 import { TaskTreeMoreActionsMenu } from './task-tree-more-actions-menu';
 import { TaskTreeRowActionsSheet } from './task-tree-row-actions-sheet';
 import { TaskTreeRowMetadata } from './task-tree-row-metadata';
 import { TaskTreeRowLayout } from './task-tree-row-layout';
+import { TaskTreeScheduledDateField } from './task-tree-scheduled-date-field';
 import { TaskTreeSelectionButton } from './task-tree-selection-button';
 import {
   defaultTaskTreeRowActionPreferences,
@@ -182,6 +181,7 @@ export function TaskTreeEditableRow({
   actionPreferences = defaultTaskTreeRowActionPreferences,
   bold,
   categoryTagId,
+  areaMark,
   categoryTagMap,
   checked,
   completionSettings = defaultTaskCompletionSettings,
@@ -198,6 +198,7 @@ export function TaskTreeEditableRow({
   labels,
   parentId,
   priority,
+  renderExtraMenuItem,
   selection,
   siblingIds,
   surface,
@@ -230,6 +231,7 @@ export function TaskTreeEditableRow({
   actionPreferences?: TaskTreeRowActionPreferences;
   bold: boolean;
   categoryTagId: string | null;
+  areaMark?: ReactNode;
   categoryTagMap: Map<
     string,
     { colorHex: string; name: string; useOwnName?: boolean }
@@ -253,6 +255,7 @@ export function TaskTreeEditableRow({
   labels: TaskTreeRowLabels;
   parentId: string | null;
   priority: boolean;
+  renderExtraMenuItem?: RenderExtraMenuItem;
   selection?: TaskTreeSelection;
   siblingIds: string[];
   surface: CategoryTagSurface;
@@ -701,33 +704,11 @@ export function TaskTreeEditableRow({
     />
   );
   const scheduledDateField = (
-    <DatePicker
+    <TaskTreeScheduledDateField
+      disabled={availability.isEmptyDraft}
       label={labels.itemDate}
-      value={scheduledDate ? formatDateInputValue(scheduledDate, locale) : ''}
-      variant="trigger"
-      onChange={(nextValue) => {
-        const nextDate = parseDateInputValue(nextValue, locale);
-
-        if (nextDate) {
-          void onSaveDate?.(nextDate);
-        }
-      }}
-      onClear={() => void onSaveDate?.(null)}
-      renderTrigger={({ onClick, ariaLabel }) => (
-        <button
-          type="button"
-          aria-label={ariaLabel}
-          disabled={availability.isEmptyDraft}
-          className="ml-2 flex h-6 w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-white/8 px-1.5 text-center text-xs font-medium tabular-nums text-[#fff9f2] outline-none transition hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0c38e] touch:ml-0 touch:h-11 touch:w-full touch:text-sm"
-          onClick={onClick}
-        >
-          {scheduledDate ? (
-            formatShortDate(scheduledDate, locale)
-          ) : (
-            <CalendarDays aria-hidden="true" className="size-3.5 opacity-70" />
-          )}
-        </button>
-      )}
+      value={scheduledDate ?? null}
+      onSave={onSaveDate}
     />
   );
 
@@ -843,6 +824,7 @@ export function TaskTreeEditableRow({
           />
           {isTouchComposition ? (
             <TaskTreeRowMetadata
+              area={areaMark}
               category={selectedCategory}
               scheduledTime={showScheduledTime ? scheduledTime : null}
               scheduledDate={showScheduledDate ? scheduledDate : null}
@@ -850,6 +832,7 @@ export function TaskTreeEditableRow({
           ) : null}
         </div>
 
+        {isTouchComposition ? null : areaMark}
         {selectedCategory && !isTouchComposition ? (
           <TaskTreeCategoryChip
             colorHex={selectedCategory.colorHex}
@@ -903,6 +886,7 @@ export function TaskTreeEditableRow({
               isSelected={selection?.isSelected}
               onSelect={selection ? () => selection.onToggle(false) : undefined}
               priority={displayedPriority}
+              renderExtraItem={renderExtraMenuItem}
               showScheduledDate={showScheduledDate}
               showScheduledTime={showScheduledTime}
               surface={surface}
@@ -917,7 +901,10 @@ export function TaskTreeEditableRow({
               onToggleBold={toggleBold}
               onTogglePriority={togglePriority}
             />
-          ) : hasTaskTreeMenuActions(effectivePreferences) ? (
+          ) : hasTaskTreeMenuActions(
+              effectivePreferences,
+              renderExtraMenuItem,
+            ) ? (
             <TaskTreeMoreActionsMenu
               actionPreferences={effectivePreferences}
               bold={displayedBold}
@@ -926,6 +913,7 @@ export function TaskTreeEditableRow({
               disabled={isSelectionMode}
               labels={labels}
               priority={displayedPriority}
+              renderExtraItem={renderExtraMenuItem}
               onAdd={addChild}
               onAssignCategory={onAssignCategory}
               onDelete={requestDelete}

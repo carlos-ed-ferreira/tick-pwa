@@ -2,7 +2,8 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
-import type { AppScope } from '@/lib/domain';
+import { useAreas } from '@/features/areas/area-scope';
+import { filterTreeByArea, type AppScope } from '@/lib/domain';
 import { db } from '@/lib/db';
 import {
   buildVisibleChecklistRows,
@@ -13,6 +14,7 @@ export function useChecklistTree(
   scope: AppScope | null,
   dailyEntryId: string | null,
 ): VisibleChecklistRow[] {
+  const { areas, filter } = useAreas();
   const items = useLiveQuery(
     async () => {
       if (!scope || !dailyEntryId) {
@@ -29,5 +31,9 @@ export function useChecklistTree(
     [],
   );
 
-  return useMemo(() => buildVisibleChecklistRows(items ?? []), [items]);
+  return useMemo(
+    () =>
+      buildVisibleChecklistRows(filterTreeByArea(items ?? [], areas, filter)),
+    [items, areas, filter],
+  );
 }

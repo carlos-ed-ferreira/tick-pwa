@@ -8,6 +8,7 @@ export const MAX_IMPORT_ITEMS = 2000;
 
 export type CalendarImportErrorCode =
   | 'emptyPayload'
+  | 'invalidArea'
   | 'invalidCategory'
   | 'invalidChildren'
   | 'invalidColor'
@@ -98,6 +99,56 @@ function getDaysInput(payload: unknown): unknown[] | null {
   return null;
 }
 
+function parseAreaValue(
+  value: unknown,
+  path: string,
+  errors: CalendarImportError[],
+  isAllowed = true,
+): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const areaName = typeof value === 'string' ? value.trim() : '';
+
+  if (!areaName || !isAllowed) {
+    errors.push({ code: 'invalidArea', path });
+    return null;
+  }
+
+  return areaName;
+}
+
+function readText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function parseCategoryValue(
+  value: unknown,
+  path: string,
+  errors: CalendarImportError[],
+): CalendarImportItem['category'] {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const record = isRecord(value) ? value : {};
+  const name = readText(record.name);
+  const colorHex = readText(record.color);
+
+  if (!name || !colorHex) {
+    errors.push({ code: 'invalidCategory', path });
+    return null;
+  }
+
+  if (!/^#[0-9a-fA-F]{6}$/.test(colorHex)) {
+    errors.push({ code: 'invalidColor', path: `${path}.color` });
+    return null;
+  }
+
+  return { name, colorHex: colorHex.toLowerCase() };
+}
+
 export function parseCalendarImportPayload(
   rawJson: string,
 ): CalendarImportParseResult {
@@ -132,8 +183,10 @@ export function parseCalendarImportPayload(
     input,
     path,
     parentId,
+    areaName,
     target,
   }: {
+    areaName: string | null;
     input: unknown[];
     path: string;
     parentId: string | null;
@@ -170,36 +223,17 @@ export function parseCalendarImportPayload(
         errors.push({ code: 'invalidPriority', path: `${itemPath}.priority` });
       }
 
-      let category: CalendarImportItem['category'] = null;
-
-      if (rawItem.category !== undefined && rawItem.category !== null) {
-        const rawCategory = rawItem.category;
-        const categoryName =
-          isRecord(rawCategory) && typeof rawCategory.name === 'string'
-            ? rawCategory.name.trim()
-            : '';
-        const categoryColor =
-          isRecord(rawCategory) && typeof rawCategory.color === 'string'
-            ? rawCategory.color.trim()
-            : '';
-
-        if (!categoryName || !categoryColor) {
-          errors.push({
-            code: 'invalidCategory',
-            path: `${itemPath}.category`,
-          });
-        } else if (!/^#[0-9a-fA-F]{6}$/.test(categoryColor)) {
-          errors.push({
-            code: 'invalidColor',
-            path: `${itemPath}.category.color`,
-          });
-        } else {
-          category = {
-            name: categoryName,
-            colorHex: categoryColor.toLowerCase(),
-          };
-        }
-      }
+      const category = parseCategoryValue(
+        rawItem.category,
+        `${itemPath}.category`,
+        errors,
+      );
+      const itemAreaName = parseAreaValue(
+        rawItem.area,
+        `${itemPath}.area`,
+        errors,
+        parentId === null,
+      );
 
       const sortRank = createSortRankBetween(previousSortRank, null);
       previousSortRank = sortRank;
@@ -216,6 +250,7 @@ export function parseCalendarImportPayload(
         priority: rawItem.priority === true,
         collapsed: false,
         category,
+        areaName: itemAreaName ?? areaName,
         sortRank,
       };
 
@@ -235,10 +270,15 @@ export function parseCalendarImportPayload(
         input: rawItem.children,
         path: `${itemPath}.children`,
         parentId: item.id,
+        areaName: item.areaName ?? null,
         target,
       });
     });
   }
+
+  const rootAreaName = isRecord(payload)
+    ? parseAreaValue(payload.area, 'area', errors)
+    : null;
 
   daysInput.forEach((rawDay, dayIndex) => {
     const dayPath = `days[${dayIndex}]`;
@@ -265,6 +305,8 @@ export function parseCalendarImportPayload(
       input: rawDay.items,
       path: `${dayPath}.items`,
       parentId: null,
+      areaName:
+        parseAreaValue(rawDay.area, `${dayPath}.area`, errors) ?? rootAreaName,
       target: items,
     });
 

@@ -1,18 +1,12 @@
-import type { Table } from 'dexie';
 import type { AppScope, SyncEntityType } from '@/lib/domain';
+import { getAccountEntityTable } from '@/lib/db/account-entity-tables';
 import { db } from '@/lib/db/database';
 import { getSupabaseBrowserClient } from './client';
 import {
-  categoryTagFromRemote,
-  checklistItemFromRemote,
-  dailyEntryFromRemote,
+  entityFromRemote,
   getRemoteTableName,
-  goalFromRemote,
-  goalGroupFromRemote,
-  goalStepFromRemote,
-  recurrenceFromRemote,
-  recurrenceResponseFromRemote,
   toRemotePayload,
+  type RemoteRow,
 } from './entity-mappers';
 
 export async function persistAccountEntity({
@@ -51,46 +45,6 @@ export async function persistAccountEntity({
   return row?.revision ?? null;
 }
 
-interface RestorableEntity {
-  clientUpdatedAt: string;
-  id: string;
-}
-
-interface RestoreTarget {
-  table: () => Table<RestorableEntity, string>;
-  fromRemote: (scope: AppScope, row: never) => RestorableEntity;
-}
-
-function createRestoreTarget<TEntity extends RestorableEntity, TRow>(
-  table: () => Table<TEntity, string>,
-  fromRemote: (scope: AppScope, row: TRow) => TEntity,
-): RestoreTarget {
-  return {
-    table: table as unknown as RestoreTarget['table'],
-    fromRemote: fromRemote as RestoreTarget['fromRemote'],
-  };
-}
-
-const restoreTargets: Record<SyncEntityType, RestoreTarget> = {
-  categoryTag: createRestoreTarget(
-    () => db.categoryTags,
-    categoryTagFromRemote,
-  ),
-  dailyEntry: createRestoreTarget(() => db.dailyEntries, dailyEntryFromRemote),
-  checklistItem: createRestoreTarget(
-    () => db.checklistItems,
-    checklistItemFromRemote,
-  ),
-  goal: createRestoreTarget(() => db.goals, goalFromRemote),
-  goalGroup: createRestoreTarget(() => db.goalGroups, goalGroupFromRemote),
-  goalStep: createRestoreTarget(() => db.goalSteps, goalStepFromRemote),
-  recurrence: createRestoreTarget(() => db.recurrences, recurrenceFromRemote),
-  recurrenceResponse: createRestoreTarget(
-    () => db.recurrenceResponses,
-    recurrenceResponseFromRemote,
-  ),
-};
-
 export async function restoreAccountEntity({
   entityId,
   entityType,
@@ -122,33 +76,24 @@ export async function restoreAccountEntity({
     throw error;
   }
 
-  async function replaceCurrentEntity<
-    TEntity extends { clientUpdatedAt: string; id: string },
-  >(table: Table<TEntity, string>, restoredEntity: TEntity | null) {
-    await db.transaction('rw', table, async () => {
-      const currentEntity = await table.get(entityId);
+  const table = getAccountEntityTable(entityType);
 
-      if (
-        expectedClientUpdatedAt &&
-        currentEntity?.clientUpdatedAt !== expectedClientUpdatedAt
-      ) {
-        return;
-      }
+  await db.transaction('rw', table, async () => {
+    const currentEntity = await table.get(entityId);
 
-      if (restoredEntity) {
-        await table.put(restoredEntity);
-      } else {
-        await table.delete(entityId);
-      }
-    });
-  }
+    if (
+      expectedClientUpdatedAt &&
+      currentEntity?.clientUpdatedAt !== expectedClientUpdatedAt
+    ) {
+      return;
+    }
 
-  const target = restoreTargets[entityType];
-
-  await replaceCurrentEntity(
-    target.table(),
-    data ? target.fromRemote(scope, data as never) : null,
-  );
+    if (data) {
+      await table.put(entityFromRemote(scope, entityType, data as RemoteRow));
+    } else {
+      await table.delete(entityId);
+    }
+  });
 }
 
 const REMOTE_REVISION_CHUNK_SIZE = 200;

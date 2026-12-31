@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { AppHeader } from '@/components/app';
 import { AuthGate } from '@/features/auth';
-import { CalendarMonth } from '@/features/calendar';
+import { MyDay } from '@/features/calendar';
 
 export default function CalendarPage() {
   return (
@@ -24,7 +24,7 @@ export default function CalendarPage() {
               <section className="calendar-shell min-h-[70vh] lg:min-h-0 lg:flex-1" />
             }
           >
-            <CalendarMonth />
+            <MyDay />
           </Suspense>
         </div>
       </main>

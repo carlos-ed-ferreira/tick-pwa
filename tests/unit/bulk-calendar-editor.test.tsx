@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   act,
   cleanup,
@@ -7,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enDictionary } from '@/lib/i18n/dictionaries/en';
 import { BulkCalendarEditor } from '@/features/calendar/bulk-calendar-editor';
 
 const {
@@ -40,6 +42,9 @@ vi.mock('@/components/ui/toast', () => ({
 vi.mock('@/providers', () => ({
   useAppContext: () => ({
     dictionary: {
+      areas: enDictionary.areas,
+      day: enDictionary.day,
+      routines: enDictionary.routines,
       actions: {
         cancel: 'Cancel',
         delete: 'Delete',
@@ -146,6 +151,7 @@ vi.mock('@/providers', () => ({
 }));
 
 vi.mock('@/features/categories', () => ({
+  CategoryAreaScope: ({ children }: { children: ReactNode }) => children,
   CategoryAssignmentMenu: () => null,
   useCategoryTags: () => [],
 }));
@@ -220,6 +226,7 @@ describe('BulkCalendarEditor', () => {
 
     await waitFor(() => {
       expect(applyChecklistTemplateToDateRangeMock).toHaveBeenCalledWith({
+        areaId: null,
         scope: {
           id: 'guest:test',
           kind: 'guest',
@@ -436,6 +443,7 @@ describe('BulkCalendarEditor', () => {
 
     await waitFor(() => {
       expect(clearChecklistItemsFromDateRangeMock).toHaveBeenCalledWith({
+        area: 'all',
         scope: {
           id: 'guest:test',
           kind: 'guest',

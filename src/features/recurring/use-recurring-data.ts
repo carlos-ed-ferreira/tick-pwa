@@ -1,7 +1,13 @@
 'use client';
 
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { AppScope, Recurrence, RecurrenceResponse } from '@/lib/domain';
+import type {
+  AppScope,
+  LocalDateString,
+  Recurrence,
+  RecurrenceResponse,
+  RecurrenceAdjustment,
+} from '@/lib/domain';
 import { db } from '@/lib/db';
 
 export function useRecurrences(
@@ -20,18 +26,36 @@ export function useRecurrences(
   );
 }
 
+export function useRecurrenceAdjustments(scope: AppScope | null) {
+  return useLiveQuery<RecurrenceAdjustment[]>(
+    () =>
+      scope
+        ? db.recurrenceAdjustments
+            .where('scopeId')
+            .equals(scope.id)
+            .filter((item) => item.deletedAt === null)
+            .toArray()
+        : [],
+    [scope?.id],
+  );
+}
+
 export function useRecurrenceResponses(
   scope: AppScope | null,
+  date?: LocalDateString,
 ): RecurrenceResponse[] | undefined {
   return useLiveQuery(
     () =>
       scope
-        ? db.recurrenceResponses
-            .where('scopeId')
-            .equals(scope.id)
+        ? (date
+            ? db.recurrenceResponses
+                .where('[scopeId+date]')
+                .equals([scope.id, date])
+            : db.recurrenceResponses.where('scopeId').equals(scope.id)
+          )
             .filter((response) => response.deletedAt === null)
             .toArray()
         : [],
-    [scope?.id],
+    [scope?.id, date],
   );
 }

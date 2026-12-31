@@ -5,8 +5,8 @@
 O repositório contém uma única aplicação web Next.js. Não há BFF, API Route,
 worker de aplicação, fila externa ou microsserviço. O navegador acessa o
 Supabase por `@supabase/supabase-js`. Uma RPC PostgreSQL implementa o contrato
-transacional e idempotente para lotes funcionais de calendário, categorias e
-metas. O consumidor funcional usa uma outbox Dexie durável, mas permanece
+transacional e idempotente para lotes funcionais de áreas, calendário,
+categorias, metas e recorrências. O consumidor funcional usa uma outbox Dexie durável, mas permanece
 desligado por padrão e restrito por uma allowlist de UUIDs durante o rollout.
 
 As páginas usam App Router. O layout lê cookies e cabeçalhos para escolher o
@@ -59,6 +59,43 @@ O fluxo de leitura e escrita está em [Sincronização](SINCRONIZACAO.md).
 
 O aplicativo usa somente o tema escuro. A fonte da paleta é `src/app/globals.css`; as regras de uso estão nos [padrões visuais](../../.agents/skills/frontend-design/references/PADROES-VISUAIS.md).
 
+### Áreas
+
+Uma área separa tarefas, categorias e atividades recorrentes dentro da mesma
+conta. Metas não participam. As regras puras ficam em `src/lib/domain/area.ts` e
+os comandos em `src/lib/db/area-commands.ts`.
+
+- Pessoal, Trabalho e Estudos existem com id determinístico e só são gravadas na
+  primeira edição. Áreas são desativadas, nunca excluídas.
+- `area_id` é uma referência sem chave estrangeira. Item sem área ou com área
+  desconhecida aparece em Tudo; item de área desativada fica oculto e intacto.
+- Subtarefas seguem a área da raiz. Uma categoria sem área é compartilhada; a de
+  outra área é recusada.
+- Transferir um item mantém a categoria permitida, usa a de mesmo nome no destino
+  ou a remove.
+- Preferências por área usam a chave `<preferência>:<areaId>` e herdam a geral.
+- Contagens filtradas são calculadas a partir das tarefas, sem usar os totais
+  gravados no dia, que ignoram áreas.
+
+### Meu dia
+
+`/calendar` reúne duas composições sobre os mesmos dados. `?view=day` abre hoje,
+`?day=<data>` abre uma data e, sem parâmetro, abre o mês. No desktop, o clique
+em uma data abre a prévia ao lado da grade, sem mudar o endereço; no toque, a
+agenda semanal continua sendo a tela inicial.
+
+- A troca de dia usa `window.history.pushState`, integrado ao roteador do Next,
+  para não depender do servidor sem conexão.
+- `AreaScope`, em `src/features/areas`, guarda a área selecionada por escopo e
+  dispositivo. Meu dia e Recorrentes compartilham a seleção.
+- `src/lib/db/day-queries.ts` lê o dia, o mês e as próximas tarefas; as regras
+  puras ficam em `src/lib/domain/day-overview.ts`. Ações sobre uma lista filtrada
+  recebem o filtro, para não alterar itens ocultos.
+- Horários ocupados saem do domínio somente com início e fim. Título, categoria
+  e área não chegam à interface.
+- As rotinas da data usam os mesmos comandos de registro de Recorrentes e não
+  entram nas contagens de tarefas.
+
 ### Tarefas recorrentes
 
 Na visão Executar em composição de toque, o nome e a categoria compartilham o
@@ -66,8 +103,9 @@ cabeçalho da atividade. Nas atividades quantitativas, a barra e o botão de
 registro ficam em uma linha abaixo, com espaço próprio. Títulos longos podem
 crescer em altura sem empurrar o progresso sobre a categoria.
 
-A aba `/recurring` é independente das tarefas do dia e das metas: não altera o
-progresso delas e usa a surface de categorias própria `recurrence`. Ela tem três
+As atividades recorrentes podem ser executadas em Meu dia pelos mesmos registros
+de `/recurring`, sem virar tarefas. Elas não alteram o progresso das tarefas nem
+das metas e usam a surface de categorias própria `recurrence`. A aba tem três
 visualizações:
 
 - **Executar** responde às atividades da data selecionada.
@@ -142,6 +180,29 @@ Atividades quantitativas:
   unidade; o total realizado usa o valor real. Unidades diferentes não são
   somadas.
 
+Rotinas flexíveis:
+
+- O plano é uma regra `kind: 'flexible'` dentro de `schedule`, com frequência
+  semanal, dias preferenciais, horário e alternativas com medida e componentes.
+  As regras ficam em `src/lib/domain/flexible-recurrence.ts`.
+- `recurrence_adjustments` guarda a exceção de uma data planejada: outra
+  alternativa, horário, dia ou ocorrência ignorada. O plano não muda, e o id
+  determinístico impede duplicatas.
+- O registro usa `recurrence_responses`, no máximo um por rotina e dia.
+  `execution` guarda a data planejada, a alternativa e o horário da época.
+- A semana começa no domingo. A execução conta na semana em que foi feita, e só
+  `done` avança a meta.
+- Um dia preferencial sem registro só é falha quando a meta da semana deixa de ser
+  viável. Atingida a meta, as sugestões restantes são opcionais.
+- Uma ocorrência registrada não aceita ajuste; ela é corrigida por um novo
+  registro.
+- O desempenho é medido por semana, em `src/lib/domain/flexible-performance.ts`.
+  Respostas em datas cobertas por um plano flexível não entram nos indicadores
+  diários das atividades fixas.
+- Planos são importados por um JSON próprio, `tick.routine-plan` versão 1,
+  validado por inteiro antes de uma gravação atômica. O formato está na
+  [importação de rotinas](../guides/IMPORTACAO-DE-ROTINAS.md).
+
 Compatibilidade com versões antigas da PWA: clientes novos sempre enviam a
 chave `measure` em cada subtarefa e as colunas quantitativas da resposta. O
 trigger `recurrences_preserve_measures` recupera, por id, a medida de subtarefas
@@ -149,9 +210,10 @@ e de snapshots de histórico que chegam sem a chave, nos dois caminhos de
 sincronização; `null` explícito remove a medida. A RPC só altera `measure` e
 as colunas quantitativas quando a chave está no payload, e a constraint
 `recurrence_responses_quantity_check` rejeita uma escrita antiga que mudaria o
-status sem a quantidade, mantendo a operação retida com aviso.
+status sem a quantidade, mantendo a operação retida com aviso. `area_id` e `execution` seguem a mesma
+regra: sem a chave no payload, a RPC preserva o valor gravado.
 
-Na conta, as duas entidades seguem a outbox de lotes e o caminho legado. Dois
+Na conta, essas entidades seguem a outbox de lotes e o caminho legado. Dois
 dispositivos que criam offline a mesma resposta convergem: o ramo da RPC usa
 `on conflict (id) do nothing`, a linha existente resulta em `stale_revision`, e o
 rebase reaplica a resposta como update. Vence o último dispositivo a reenviar.
@@ -195,6 +257,10 @@ a primeira visita e um login novo dependem dos serviços remotos.
 | Grupo de metas    | agrupador opcional de metas                             |
 | Meta              | resultado acompanhado em `/goals`                       |
 | Recorrência       | atividade repetida acompanhada em `/recurring`          |
+| Área              | divisão de tarefas, categorias e recorrências na conta  |
+| Tudo              | visão consolidada das áreas ativas e dos itens sem área |
+| Rotina flexível   | recorrência com meta semanal e alternativas             |
+| Ajuste            | exceção de uma única ocorrência da rotina flexível      |
 | Etapa             | item hierárquico dentro de uma meta                     |
 | Subetapa          | descendente de uma etapa                                |
 | Nível de marcação | grau de conclusão da tarefa ou etapa, de 1 até o máximo |

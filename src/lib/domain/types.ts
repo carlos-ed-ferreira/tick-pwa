@@ -37,6 +37,7 @@ export type CategoryTagSurface =
   | 'goals';
 
 export type SyncEntityType =
+  | 'area'
   | 'dailyEntry'
   | 'checklistItem'
   | 'categoryTag'
@@ -44,6 +45,7 @@ export type SyncEntityType =
   | 'goal'
   | 'goalStep'
   | 'recurrence'
+  | 'recurrenceAdjustment'
   | 'recurrenceResponse';
 
 export type SyncOperation = 'upsert' | 'delete';
@@ -78,6 +80,20 @@ export interface BaseEntity extends SyncMetadata {
   deletedAt: string | null;
 }
 
+export type BuiltinAreaKey = 'personal' | 'work' | 'studies';
+
+export interface Area extends BaseEntity {
+  builtinKey: BuiltinAreaKey | null;
+  name: string;
+  icon: string;
+  position: string;
+  enabled: boolean;
+}
+
+export interface AreaMember {
+  areaId?: string | null;
+}
+
 export interface DailyEntry extends BaseEntity {
   date: LocalDateString;
   timezone: string;
@@ -96,7 +112,7 @@ export interface DailyEntryCategorySummary {
   completedCount: number;
 }
 
-export interface ChecklistItem extends BaseEntity {
+export interface ChecklistItem extends BaseEntity, AreaMember {
   dailyEntryId: string;
   parentId: string | null;
   text: string;
@@ -111,7 +127,7 @@ export interface ChecklistItem extends BaseEntity {
   sortRank: string;
 }
 
-export interface CategoryTag extends BaseEntity {
+export interface CategoryTag extends BaseEntity, AreaMember {
   name: string;
   colorHex: string;
   position: string;
@@ -141,7 +157,7 @@ export type RecurrenceRule =
 
 export interface RecurrenceScheduleSegment {
   from: LocalDateString | null;
-  rule: RecurrenceRule | null;
+  rule: RecurrenceProgram | null;
 }
 
 export interface RecurrenceMeasure {
@@ -163,6 +179,36 @@ export interface RecurrenceChild {
   measure?: RecurrenceMeasure | null;
 }
 
+export type RecurrencePeriod = 'morning' | 'afternoon' | 'evening';
+
+export type RecurrenceTiming =
+  | { kind: 'none' }
+  | { kind: 'exact'; time: string }
+  | { kind: 'interval'; start: string; end: string }
+  | { kind: 'period'; period: RecurrencePeriod };
+
+export interface RecurrenceAlternative {
+  id: string;
+  name: string;
+  measure: RecurrenceMeasure | null;
+  children: RecurrenceChild[];
+}
+
+export type RecurrenceAlternativeOrder = 'first' | 'rotate';
+
+export interface FlexibleRecurrencePlan {
+  kind: 'flexible';
+  timesPerWeek: number;
+  preferredWeekdays: RecurrenceWeekday[];
+  timing: RecurrenceTiming;
+  alternatives: RecurrenceAlternative[];
+  alternativeOrder: RecurrenceAlternativeOrder;
+  groupName: string | null;
+  countLabel: string | null;
+}
+
+export type RecurrenceProgram = RecurrenceRule | FlexibleRecurrencePlan;
+
 export interface RecurrenceContent {
   text: string;
   bold: boolean;
@@ -176,12 +222,28 @@ export interface RecurrenceContentSnapshot extends RecurrenceContent {
   until: LocalDateString;
 }
 
-export interface Recurrence extends BaseEntity, RecurrenceContent {
+export interface Recurrence extends BaseEntity, RecurrenceContent, AreaMember {
   schedule: RecurrenceScheduleSegment[];
   contentHistory: RecurrenceContentSnapshot[];
 }
 
 export type RecurrenceResponseStatus = 'done' | 'not_done';
+
+export interface RecurrenceExecution {
+  plannedDate: LocalDateString;
+  alternative: RecurrenceAlternative | null;
+  timing: RecurrenceTiming;
+}
+
+export interface RecurrenceAdjustment extends BaseEntity {
+  recurrenceId: string;
+  plannedDate: LocalDateString;
+  movedTo: LocalDateString | null;
+  alternativeId: string | null;
+  timing: RecurrenceTiming | null;
+  skipped: boolean;
+  extra: boolean;
+}
 
 export interface RecurrenceResponse extends BaseEntity {
   recurrenceId: string;
@@ -189,6 +251,7 @@ export interface RecurrenceResponse extends BaseEntity {
   itemId: string | null;
   status: RecurrenceResponseStatus;
   quantity?: RecurrenceQuantity | null;
+  execution?: RecurrenceExecution | null;
 }
 
 export interface RecurrenceOccurrence {

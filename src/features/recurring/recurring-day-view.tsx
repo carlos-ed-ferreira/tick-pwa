@@ -14,9 +14,11 @@ import {
   buildCategoryTabs,
   canRespondOnDate,
   filterRowsByCategoryTab,
+  getFlexibleOccurrencesForDate,
   getOccurrencesForDate,
   resolveActiveCategoryTab,
   type AppScope,
+  type FlexibleOccurrence,
   type LocalDateString,
   type Recurrence,
   type RecurrenceOccurrence,
@@ -30,12 +32,14 @@ import {
 import { DatePicker, TaskTreeCategoryTabs } from '@/components/app';
 import { useCategoryTags } from '@/features/categories';
 import { useAppContext } from '@/providers';
+import { FlexibleDaySection } from './flexible-day-section';
 import { formatRecurringDate } from './recurrence-format';
 import {
   RecurringOccurrence,
   type RecurringAnswerHandler,
   type RecurringQuantityHandler,
 } from './recurring-occurrence';
+import { useRecurrenceAdjustments } from './use-recurring-data';
 
 const dayArrowClassName =
   'rounded-full bg-white/8 text-[#cbd5e0] hover:bg-white/12 hover:text-[#fff9f2] focus-visible:outline-[#f0c38e]';
@@ -152,7 +156,15 @@ function useRecurringWriters(today: LocalDateString): {
   };
 }
 
-function useOccurrenceCategoryTabs(occurrences: RecurrenceOccurrence[]) {
+type DayOccurrence = FlexibleOccurrence | RecurrenceOccurrence;
+
+function isFlexible(
+  occurrence: DayOccurrence,
+): occurrence is FlexibleOccurrence {
+  return 'plan' in occurrence;
+}
+
+function useOccurrenceCategoryTabs(occurrences: DayOccurrence[]) {
   const { dictionary, scope } = useAppContext();
   const categoryTags = useCategoryTags(scope, 'recurrence');
   const [requestedTabId, setRequestedTabId] = useState(ALL_CATEGORY_TAB_ID);
@@ -199,7 +211,7 @@ function RecurringOccurrenceList({
 }: {
   canAnswer: boolean;
   header: ReactNode;
-  occurrences: RecurrenceOccurrence[];
+  occurrences: DayOccurrence[];
   writers: ReturnType<typeof useRecurringWriters>;
 }) {
   const { dictionary } = useAppContext();
@@ -215,6 +227,10 @@ function RecurringOccurrenceList({
     () => new Map(categoryTags.map((tag) => [tag.id, tag])),
     [categoryTags],
   );
+  const fixed = visibleOccurrences.filter(
+    (occurrence): occurrence is RecurrenceOccurrence => !isFlexible(occurrence),
+  );
+  const flexible = visibleOccurrences.filter(isFlexible);
 
   return (
     <div
@@ -234,7 +250,7 @@ function RecurringOccurrenceList({
         <p className={dayMessageClassName}>{dictionary.recurring.dayEmpty}</p>
       ) : (
         <div className="grid gap-1">
-          {visibleOccurrences.map((occurrence) => (
+          {fixed.map((occurrence) => (
             <RecurringOccurrence
               key={occurrence.recurrence.id}
               canAnswer={canAnswer}
@@ -246,6 +262,12 @@ function RecurringOccurrenceList({
           ))}
         </div>
       )}
+      {flexible.length > 0 ? (
+        <FlexibleDaySection
+          categoryTagMap={categoryTagMap}
+          occurrences={flexible}
+        />
+      ) : null}
     </div>
   );
 }
@@ -263,11 +285,22 @@ export function RecurringDayBody({
   today: LocalDateString;
   onDateChange: (date: LocalDateString) => void;
 }) {
-  const { dictionary } = useAppContext();
+  const { dictionary, scope } = useAppContext();
   const writers = useRecurringWriters(today);
+  const adjustments = useRecurrenceAdjustments(scope);
   const occurrences = useMemo(
-    () => getOccurrencesForDate({ date, recurrences, responses }),
-    [date, recurrences, responses],
+    () => [
+      ...getOccurrencesForDate({ date, recurrences, responses }),
+      ...getFlexibleOccurrencesForDate({
+        adjustments: adjustments ?? [],
+        date,
+        includeAvailable: true,
+        recurrences,
+        responses,
+        today,
+      }),
+    ],
+    [adjustments, date, recurrences, responses, today],
   );
   const canAnswer = canRespondOnDate(date, today);
 

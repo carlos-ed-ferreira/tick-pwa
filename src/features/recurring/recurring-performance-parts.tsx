@@ -203,7 +203,7 @@ function useSampleLabels(totals: RecurrencePerformanceTotals) {
   return { coverage, rate };
 }
 
-function PrimaryMetric({
+export function PrimaryMetric({
   children,
   hint,
   label,

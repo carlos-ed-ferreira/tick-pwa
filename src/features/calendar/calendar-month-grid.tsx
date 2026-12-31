@@ -187,19 +187,19 @@ function DayCell({
       </span>
 
       <div
-        className={`mt-auto flex flex-col ${
+        className={`mt-auto flex flex-col short:mt-0 short:gap-1.5 short:pt-0 ${
           isCompact ? 'gap-1.5 pt-1' : 'gap-2.5 pt-2'
         }`}
       >
         {entry && (entry.itemCount > 0 || ignoredCount > 0) ? (
           <span
-            className={`flex flex-col text-xs ${isCompact ? 'gap-1' : 'gap-2'}`}
+            className={`flex flex-col text-xs short:gap-1.5 ${isCompact ? 'gap-1' : 'gap-2'}`}
           >
             <span
               className={
                 isCompact
-                  ? 'flex flex-col items-start gap-1'
-                  : 'flex flex-wrap items-center gap-1.5'
+                  ? 'flex flex-col items-start gap-1 short:min-h-6 short:flex-row short:items-center short:pl-7.5'
+                  : 'flex flex-wrap items-center gap-1.5 in-[.calendar-split]:flex-nowrap in-[.calendar-split]:whitespace-nowrap short:min-h-6 short:pl-7.5'
               }
             >
               {entry.itemCount > 0 ? (
@@ -215,12 +215,12 @@ function DayCell({
                   {!isCompact && entry.itemCount > 0 ? (
                     <span
                       aria-hidden="true"
-                      className="text-[10px] text-[#63748a]"
+                      className="text-[10px] in-[.calendar-split]:hidden text-[#63748a]"
                     >
                       ·
                     </span>
                   ) : null}
-                  <span className="text-[10px] font-medium leading-none tabular-nums text-[#8fa0b3]">
+                  <span className="text-[10px] short:in-[.calendar-split]:hidden font-medium leading-none tabular-nums text-[#8fa0b3]">
                     {formatCountLabel({
                       count: ignoredCount,
                       plural: dictionary.calendar.ignoredItems,
@@ -267,7 +267,7 @@ function DayCell({
 
         {categoryTagIds.length > 0 ? (
           <span
-            className="flex items-center gap-2 pb-0.5"
+            className="flex items-center gap-2 pb-0.5 short:only:pt-7"
             data-testid="calendar-day-categories"
           >
             {visibleCategoryTagIds.map((categoryTagId) =>

@@ -7,7 +7,8 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CalendarMonth } from '@/features/calendar';
+import { enDictionary } from '@/lib/i18n/dictionaries/en';
+import { CalendarMonth, MyDay } from '@/features/calendar';
 import { stubPointerCapability } from '../support/pointer';
 
 const scope = {
@@ -17,16 +18,14 @@ const scope = {
 };
 
 const {
-  routerPushMock,
-  routerReplaceMock,
+  pushAddressMock,
   getLocalPreferenceMock,
   setLocalPreferenceMock,
   useDayEntryMock,
   useMonthDayPreviewsMock,
   useMonthEntriesMock,
 } = vi.hoisted(() => ({
-  routerPushMock: vi.fn(),
-  routerReplaceMock: vi.fn(),
+  pushAddressMock: vi.fn(),
   getLocalPreferenceMock: vi.fn(),
   setLocalPreferenceMock: vi.fn(),
   useDayEntryMock: vi.fn(),
@@ -36,14 +35,19 @@ const {
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/calendar',
-  useRouter: () => ({
-    push: routerPushMock,
-    replace: routerReplaceMock,
-  }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 vi.mock('@/lib/db', () => ({
+  getAreaBusySlotsEnabled: async () => false,
+  db: {
+    areas: { where: () => ({ equals: () => ({ toArray: async () => [] }) }) },
+  },
+  readDayOverview: vi.fn(async ({ date }) => ({
+    date,
+    summary: { completedCount: 0, itemCount: 0 },
+    tasks: [],
+  })),
   duplicateChecklistItemsToDate: vi.fn().mockResolvedValue(undefined),
   getLocalPreference: getLocalPreferenceMock,
   moveChecklistItemsToDate: vi.fn().mockResolvedValue(undefined),
@@ -53,11 +57,15 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/providers', () => ({
   useAppContext: () => ({
     dictionary: {
+      areas: enDictionary.areas,
+      day: enDictionary.day,
+      routines: enDictionary.routines,
       actions: {
         back: 'Back',
         cancel: 'Cancel',
       },
       calendar: {
+        ...enDictionary.calendar,
         today: 'Today',
         week: 'Week',
         previousWeek: 'Previous week',
@@ -75,6 +83,8 @@ vi.mock('@/providers', () => ({
         sortByTime: 'Sort by time',
         weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       },
+
+      recurring: enDictionary.recurring,
       dayEditor: {
         title: 'Day editor',
       },
@@ -86,6 +96,12 @@ vi.mock('@/providers', () => ({
     scope,
     timezonePreference: { timezone: 'America/Sao_Paulo' },
   }),
+}));
+
+vi.mock('@/features/recurring/day-routines', () => ({
+  DayRoutines: ({ date }: { date: string }) => (
+    <div data-testid="routines">{date}</div>
+  ),
 }));
 
 vi.mock('@/features/categories', () => ({
@@ -138,13 +154,15 @@ describe('CalendarMonth', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-08-20T12:00:00-03:00'));
     window.history.replaceState({}, '', '/calendar');
-    routerPushMock.mockClear();
-    routerReplaceMock.mockClear();
+    pushAddressMock.mockClear();
+    vi.spyOn(window.history, 'pushState').mockImplementation(
+      (_state, _title, address) => pushAddressMock(address),
+    );
     getLocalPreferenceMock.mockReset();
     getLocalPreferenceMock.mockResolvedValue(null);
     setLocalPreferenceMock.mockReset();
     setLocalPreferenceMock.mockResolvedValue(undefined);
-    useDayEntryMock.mockReturnValue({ id: 'entry-1' });
+    useDayEntryMock.mockImplementation(({ date }) => ({ id: 'entry-1', date }));
     useMonthEntriesMock.mockReturnValue([]);
     useMonthDayPreviewsMock.mockReturnValue(new Map());
     stubPointerCapability(false);
@@ -152,6 +170,7 @@ describe('CalendarMonth', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -208,7 +227,7 @@ describe('CalendarMonth', () => {
 
     fireEvent.click(days[1]);
 
-    expect(routerPushMock).not.toHaveBeenCalled();
+    expect(pushAddressMock).not.toHaveBeenCalled();
     expect(days[1].getAttribute('aria-selected')).toBe('true');
   });
 
@@ -285,7 +304,7 @@ describe('CalendarMonth', () => {
     fireEvent.click(dayCell as Element);
 
     expect(getDayCells(document.body)).toHaveLength(0);
-    expect(routerPushMock).not.toHaveBeenCalled();
+    expect(pushAddressMock).not.toHaveBeenCalled();
     expect(screen.getAllByTestId('calendar-week-day')[0].textContent).toContain(
       '9',
     );
@@ -309,11 +328,11 @@ describe('CalendarMonth', () => {
 
     fireEvent.click(dayCell as Element);
 
-    expect(routerPushMock).not.toHaveBeenCalled();
+    expect(pushAddressMock).not.toHaveBeenCalled();
 
     fireEvent.doubleClick(dayCell as Element);
 
-    expect(routerPushMock).toHaveBeenCalledWith(
+    expect(pushAddressMock).toHaveBeenCalledWith(
       expect.stringContaining('day=2026-08-15'),
     );
   });
@@ -550,7 +569,13 @@ describe('CalendarMonth', () => {
     fireEvent.click(dayCell);
 
     expect(dayCell).toHaveAttribute('aria-pressed', 'true');
-    expect(routerPushMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('complementary', { name: /^Preview/ }),
+    ).toBeVisible();
+    expect(getDayCells(container)).toHaveLength(42);
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(pushAddressMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('checklist-surface')).not.toBeInTheDocument();
   });
 
@@ -560,8 +585,8 @@ describe('CalendarMonth', () => {
 
     fireEvent.doubleClick(dayCell);
 
-    expect(routerPushMock).toHaveBeenCalledTimes(1);
-    expect(String(routerPushMock.mock.calls[0]?.[0])).toMatch(
+    expect(pushAddressMock).toHaveBeenCalledTimes(1);
+    expect(String(pushAddressMock.mock.calls[0]?.[0])).toMatch(
       /^\/calendar\?day=\d{4}-\d{2}-\d{2}$/,
     );
   });
@@ -576,9 +601,25 @@ describe('CalendarMonth', () => {
 
     fireEvent.doubleClick(outOfMonthCell as HTMLButtonElement);
 
-    expect(routerPushMock).toHaveBeenCalledTimes(1);
-    expect(String(routerPushMock.mock.calls[0]?.[0])).toMatch(
+    expect(pushAddressMock).toHaveBeenCalledTimes(1);
+    expect(String(pushAddressMock.mock.calls[0]?.[0])).toMatch(
       /^\/calendar\?day=\d{4}-\d{2}-\d{2}$/,
+    );
+  });
+
+  it('keeps the chosen date while switching the area', async () => {
+    const { container } = render(<MyDay />);
+
+    await waitFor(() => expect(getDayCells(container)).toHaveLength(42));
+    fireEvent.click(getDayCells(container)[12]);
+    const selected = screen.getByTestId('routines').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Work' }));
+
+    expect(screen.getByTestId('routines')).toHaveTextContent(selected!);
+    expect(screen.getByRole('button', { name: 'Work' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
   });
 
@@ -598,7 +639,9 @@ describe('CalendarMonth', () => {
     expect(
       screen.getByRole('button', { name: 'Transfer day' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Calendar' }),
+    ).toBeInTheDocument();
   });
 
   it('navigates back to the calendar from the day detail view', () => {
@@ -606,8 +649,8 @@ describe('CalendarMonth', () => {
 
     render(<CalendarMonth />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
 
-    expect(routerPushMock).toHaveBeenCalledWith('/calendar');
+    expect(pushAddressMock).toHaveBeenCalledWith('/calendar');
   });
 });

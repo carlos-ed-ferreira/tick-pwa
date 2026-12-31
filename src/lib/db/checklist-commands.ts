@@ -1,308 +1,34 @@
 import type {
   AppScope,
+  AreaFilter,
   ChecklistItem,
-  LocalDateString,
   TaskCompletionSettings,
 } from '@/lib/domain';
 import {
-  createRankAfter,
   createId,
   createReorderedRank,
   createSortRankBetween,
   defaultTaskCompletionSettings,
   getNextTaskCompletionValues,
-  sortByRank,
+  isCategoryAllowedInArea,
 } from '@/lib/domain';
-import { getDatesInRangeForWeekdays, type WeekdayIndex } from '@/lib/time';
+import { createAreaItemFilter } from './area-store';
+import { alignTreeArea } from './checklist-area-commands';
+import {
+  addChecklistItem,
+  createInsertRank,
+  getActiveChecklistItems,
+  getScopedChecklistItem,
+  getTreeAreaId,
+  hasMeaningfulText,
+  normalizeScheduledTime,
+  persistChecklistItemUpdate,
+  sortChecklistItems,
+} from './checklist-store';
+import { recalculateDailyEntrySummary } from './daily-entry-commands';
 import { db } from './database';
-import {
-  openOrCreateDailyEntry,
-  recalculateDailyEntrySummary,
-} from './daily-entry-commands';
-import {
-  createSyncMetadata,
-  createTimestamp,
-  getEntitySyncStatus,
-} from './entity-metadata';
-import { persistAccountEntityChange } from './account-persistence';
-
-function sortChecklistItems(items: ChecklistItem[]): ChecklistItem[] {
-  return sortByRank(items);
-}
-
-async function getActiveChecklistItems(
-  scope: AppScope,
-  dailyEntryId: string,
-): Promise<ChecklistItem[]> {
-  return db.checklistItems
-    .where('[scopeId+dailyEntryId]')
-    .equals([scope.id, dailyEntryId])
-    .filter((item) => item.deletedAt === null)
-    .toArray();
-}
-
-function createInsertRank({
-  siblings,
-  afterItemId,
-}: {
-  siblings: ChecklistItem[];
-  afterItemId?: string | null;
-}): string {
-  return createRankAfter({ items: siblings, afterItemId });
-}
-
-async function persistChecklistItemUpdate(
-  scope: AppScope,
-  item: ChecklistItem,
-  changedFields: string[],
-): Promise<void> {
-  await db.checklistItems.put(item);
-  await persistAccountEntityChange({
-    scope,
-    entityType: 'checklistItem',
-    entityId: item.id,
-    operation: item.deletedAt ? 'delete' : 'upsert',
-    payload: item as unknown as Record<string, unknown>,
-    changedFields,
-    baseRevision: item.remoteRevision,
-  });
-}
-
-function hasMeaningfulText(text: string): boolean {
-  return text.trim().length > 0;
-}
-
-function getSortedTemplateChildren(
-  templateItems: ChecklistTemplateItem[],
-  parentId: string | null,
-): ChecklistTemplateItem[] {
-  return sortByRank(templateItems.filter((item) => item.parentId === parentId));
-}
-
-function getChecklistSubtreeIds(
-  items: ChecklistItem[],
-  rootItemId: string,
-): Set<string> {
-  const childrenByParentId = new Map<string, ChecklistItem[]>();
-
-  for (const item of items) {
-    if (!item.parentId) {
-      continue;
-    }
-
-    const children = childrenByParentId.get(item.parentId) ?? [];
-    children.push(item);
-    childrenByParentId.set(item.parentId, children);
-  }
-
-  const subtreeIds = new Set<string>();
-
-  function visit(parentItemId: string) {
-    subtreeIds.add(parentItemId);
-
-    for (const child of sortChecklistItems(
-      childrenByParentId.get(parentItemId) ?? [],
-    )) {
-      visit(child.id);
-    }
-  }
-
-  visit(rootItemId);
-
-  return subtreeIds;
-}
-
-function getChecklistSubtreeItems(
-  items: ChecklistItem[],
-  rootItemId: string,
-): ChecklistItem[] {
-  const itemMap = new Map(items.map((item) => [item.id, item]));
-  const childrenByParentId = new Map<string, ChecklistItem[]>();
-
-  for (const item of items) {
-    if (!item.parentId) {
-      continue;
-    }
-
-    const children = childrenByParentId.get(item.parentId) ?? [];
-    children.push(item);
-    childrenByParentId.set(item.parentId, children);
-  }
-
-  const subtreeItems: ChecklistItem[] = [];
-
-  function visit(parentItemId: string) {
-    const item = itemMap.get(parentItemId);
-
-    if (!item) {
-      return;
-    }
-
-    subtreeItems.push(item);
-
-    for (const child of sortChecklistItems(
-      childrenByParentId.get(parentItemId) ?? [],
-    )) {
-      visit(child.id);
-    }
-  }
-
-  visit(rootItemId);
-
-  return subtreeItems;
-}
-
-async function cloneChecklistChildrenToDailyEntry({
-  scope,
-  sourceItems,
-  targetDailyEntryId,
-  targetItems,
-  sourceParentId,
-  targetParentId,
-  previousSortRank,
-}: {
-  scope: AppScope;
-  sourceItems: ChecklistItem[];
-  targetDailyEntryId: string;
-  targetItems: ChecklistItem[];
-  sourceParentId: string | null;
-  targetParentId: string | null;
-  previousSortRank: string | null;
-}): Promise<string | null> {
-  let nextSortRank = previousSortRank;
-
-  for (const sourceItem of sortChecklistItems(
-    sourceItems.filter((item) => item.parentId === sourceParentId),
-  )) {
-    const currentSortRank = createSortRankBetween(nextSortRank, null);
-    const now = createTimestamp();
-    const clonedItem: ChecklistItem = {
-      id: createId(),
-      scopeId: scope.id,
-      dailyEntryId: targetDailyEntryId,
-      parentId: targetParentId,
-      text: sourceItem.text,
-      scheduledTime: sourceItem.scheduledTime,
-      checked: sourceItem.checked,
-      ignored: sourceItem.ignored,
-      markLevel: sourceItem.markLevel,
-      bold: sourceItem.bold,
-      priority: sourceItem.priority,
-      collapsed: sourceItem.collapsed,
-      categoryTagId: sourceItem.categoryTagId,
-      sortRank: currentSortRank,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      ...createSyncMetadata(scope, now),
-    };
-
-    await db.checklistItems.add(clonedItem);
-    await persistAccountEntityChange({
-      scope,
-      entityType: 'checklistItem',
-      entityId: clonedItem.id,
-      operation: 'upsert',
-      payload: clonedItem as unknown as Record<string, unknown>,
-      changedFields: ['created'],
-      baseRevision: null,
-    });
-
-    targetItems.push(clonedItem);
-
-    nextSortRank =
-      (await cloneChecklistChildrenToDailyEntry({
-        scope,
-        sourceItems,
-        targetDailyEntryId,
-        targetItems,
-        sourceParentId: sourceItem.id,
-        targetParentId: clonedItem.id,
-        previousSortRank: currentSortRank,
-      })) ?? currentSortRank;
-  }
-
-  return nextSortRank;
-}
-
-async function moveChecklistChildrenToDailyEntry({
-  scope,
-  sourceItems,
-  targetDailyEntryId,
-  sourceParentId,
-  previousSortRank,
-}: {
-  scope: AppScope;
-  sourceItems: ChecklistItem[];
-  targetDailyEntryId: string;
-  sourceParentId: string | null;
-  previousSortRank: string | null;
-}): Promise<string | null> {
-  let nextSortRank = previousSortRank;
-
-  for (const sourceItem of sortChecklistItems(
-    sourceItems.filter((item) => item.parentId === sourceParentId),
-  )) {
-    const currentSortRank = createSortRankBetween(nextSortRank, null);
-    const updatedItem = touchChecklistItem(scope, {
-      ...sourceItem,
-      dailyEntryId: targetDailyEntryId,
-      sortRank: currentSortRank,
-    });
-
-    await persistChecklistItemUpdate(scope, updatedItem, [
-      'dailyEntryId',
-      'sortRank',
-    ]);
-
-    nextSortRank =
-      (await moveChecklistChildrenToDailyEntry({
-        scope,
-        sourceItems,
-        targetDailyEntryId,
-        sourceParentId: sourceItem.id,
-        previousSortRank: currentSortRank,
-      })) ?? currentSortRank;
-  }
-
-  return nextSortRank;
-}
-
-export interface ChecklistTemplateItem {
-  id: string;
-  parentId: string | null;
-  text: string;
-  scheduledTime?: string | null;
-  checked: boolean;
-  markLevel: number;
-  ignored: boolean;
-  bold: boolean;
-  priority: boolean;
-  collapsed: boolean;
-  categoryTagId: string | null;
-  sortRank: string;
-}
-
-export function filterChecklistTemplateItems(
-  templateItems: ChecklistTemplateItem[],
-): ChecklistTemplateItem[] {
-  const filteredItems: ChecklistTemplateItem[] = [];
-
-  function visit(parentId: string | null) {
-    for (const item of getSortedTemplateChildren(templateItems, parentId)) {
-      if (!hasMeaningfulText(item.text)) {
-        continue;
-      }
-
-      filteredItems.push(item);
-      visit(item.id);
-    }
-  }
-
-  visit(null);
-
-  return filteredItems;
-}
+import { createTimestamp } from './entity-metadata';
+import { touchEntity } from './entity-persistence';
 
 export async function createChecklistItem({
   scope,
@@ -313,6 +39,7 @@ export async function createChecklistItem({
   scheduledTime = null,
   bold = false,
   text = '',
+  areaId = null,
 }: {
   scope: AppScope;
   dailyEntryId: string;
@@ -322,6 +49,7 @@ export async function createChecklistItem({
   scheduledTime?: string | null;
   bold?: boolean;
   text?: string;
+  areaId?: string | null;
 }): Promise<ChecklistItem> {
   if (!hasMeaningfulText(text)) {
     throw new Error('Checklist items require text before they can be saved.');
@@ -353,41 +81,28 @@ export async function createChecklistItem({
       const siblings = activeItems.filter(
         (item) => item.parentId === safeParentId,
       );
-      const now = createTimestamp();
-      const item: ChecklistItem = {
-        id,
-        scopeId: scope.id,
-        dailyEntryId,
-        parentId: safeParentId,
-        text,
-        scheduledTime: normalizeScheduledTime(scheduledTime),
-        checked: false,
-        ignored: false,
-        markLevel: 0,
-        bold,
-        priority: false,
-        collapsed: false,
-        categoryTagId: null,
-        sortRank: createInsertRank({ siblings, afterItemId }),
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-        ...createSyncMetadata(scope, now),
-      };
-
-      await db.checklistItems.add(item);
-      await persistAccountEntityChange({
+      const item = await addChecklistItem(
         scope,
-        entityType: 'checklistItem',
-        entityId: item.id,
-        operation: 'upsert',
-        payload: item as unknown as Record<string, unknown>,
-        changedFields: ['created'],
-        baseRevision: null,
-      });
+        {
+          areaId: parentItem ? getTreeAreaId(activeItems, parentItem) : areaId,
+          bold,
+          categoryTagId: null,
+          checked: false,
+          collapsed: false,
+          dailyEntryId,
+          ignored: false,
+          markLevel: 0,
+          parentId: safeParentId,
+          priority: false,
+          scheduledTime: normalizeScheduledTime(scheduledTime),
+          sortRank: createInsertRank({ siblings, afterItemId }),
+          text,
+        },
+        id,
+      );
 
       if (parentItem && parentItem.collapsed) {
-        const updatedParent = touchChecklistItem(scope, {
+        const updatedParent = touchEntity(scope, {
           ...parentItem,
           collapsed: false,
         });
@@ -420,33 +135,6 @@ export async function createChecklistChild({
   });
 }
 
-function touchChecklistItem(
-  scope: AppScope,
-  item: ChecklistItem,
-): ChecklistItem {
-  const now = createTimestamp();
-
-  return {
-    ...item,
-    updatedAt: now,
-    syncStatus: getEntitySyncStatus(scope),
-    clientUpdatedAt: now,
-  };
-}
-
-async function getScopedChecklistItem(
-  scope: AppScope,
-  itemId: string,
-): Promise<ChecklistItem | null> {
-  const item = await db.checklistItems.get(itemId);
-
-  if (!item || item.scopeId !== scope.id || item.deletedAt) {
-    return null;
-  }
-
-  return item;
-}
-
 export async function updateChecklistItemText({
   scope,
   itemId,
@@ -472,7 +160,7 @@ export async function updateChecklistItemText({
         return;
       }
 
-      const updatedItem = touchChecklistItem(scope, { ...item, text });
+      const updatedItem = touchEntity(scope, { ...item, text });
       await persistChecklistItemUpdate(scope, updatedItem, ['text']);
       await recalculateDailyEntrySummary({
         scope,
@@ -480,26 +168,6 @@ export async function updateChecklistItemText({
       });
     },
   );
-}
-
-function normalizeScheduledTime(scheduledTime: string | null): string | null {
-  if (!scheduledTime) {
-    return null;
-  }
-
-  if (!/^\d{2}:\d{2}$/.test(scheduledTime)) {
-    return null;
-  }
-
-  const [hourText, minuteText] = scheduledTime.split(':');
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-
-  if (hour > 23 || minute > 59) {
-    return null;
-  }
-
-  return scheduledTime;
 }
 
 export async function updateChecklistItemScheduledTime({
@@ -519,7 +187,7 @@ export async function updateChecklistItemScheduledTime({
       return;
     }
 
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       scheduledTime: normalizedTime,
     });
@@ -556,7 +224,7 @@ export async function toggleChecklistItemChecked({
         },
         completionSettings,
       );
-      const updatedItem = touchChecklistItem(scope, {
+      const updatedItem = touchEntity(scope, {
         ...item,
         checked: nextState.completed,
         ignored: nextState.ignored,
@@ -612,7 +280,7 @@ export async function setChecklistItemsChecked({
           continue;
         }
 
-        const updatedItem = touchChecklistItem(scope, {
+        const updatedItem = touchEntity(scope, {
           ...item,
           checked,
           ignored,
@@ -647,7 +315,7 @@ export async function toggleChecklistItemPriority({
       return;
     }
 
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       priority: !item.priority,
     });
@@ -669,7 +337,7 @@ export async function toggleChecklistItemBold({
       return;
     }
 
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       bold: !item.bold,
     });
@@ -691,12 +359,35 @@ export async function toggleChecklistItemCollapsed({
       return;
     }
 
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       collapsed: !item.collapsed,
     });
     await persistChecklistItemUpdate(scope, updatedItem, ['collapsed']);
   });
+}
+
+async function findAssignableCategoryTagId(
+  scope: AppScope,
+  item: ChecklistItem,
+  categoryTagId: string,
+): Promise<string | null> {
+  const categoryTag = await db.categoryTags.get(categoryTagId);
+
+  if (
+    !categoryTag ||
+    categoryTag.scopeId !== scope.id ||
+    categoryTag.deletedAt ||
+    !['checklist_item', 'calendar'].includes(categoryTag.surface)
+  ) {
+    return null;
+  }
+
+  const activeItems = await getActiveChecklistItems(scope, item.dailyEntryId);
+
+  return isCategoryAllowedInArea(categoryTag, getTreeAreaId(activeItems, item))
+    ? categoryTag.id
+    : null;
 }
 
 export async function assignChecklistItemCategory({
@@ -721,27 +412,19 @@ export async function assignChecklistItemCategory({
         return;
       }
 
-      const categoryTag = categoryTagId
-        ? await db.categoryTags.get(categoryTagId)
+      const safeCategoryTagId = categoryTagId
+        ? await findAssignableCategoryTagId(scope, item, categoryTagId)
         : null;
 
-      if (
-        categoryTagId &&
-        (!categoryTag ||
-          categoryTag.scopeId !== scope.id ||
-          categoryTag.deletedAt ||
-          !['checklist_item', 'calendar'].includes(categoryTag.surface))
-      ) {
+      if (categoryTagId && !safeCategoryTagId) {
         return;
       }
-
-      const safeCategoryTagId = categoryTag?.id ?? null;
 
       if (item.categoryTagId === safeCategoryTagId) {
         return;
       }
 
-      const updatedItem = touchChecklistItem(scope, {
+      const updatedItem = touchEntity(scope, {
         ...item,
         categoryTagId: safeCategoryTagId,
       });
@@ -804,7 +487,7 @@ export async function softDeleteChecklistItem({
           continue;
         }
 
-        const updatedItem = touchChecklistItem(scope, {
+        const updatedItem = touchEntity(scope, {
           ...activeItem,
           deletedAt: createTimestamp(),
         });
@@ -819,14 +502,25 @@ export async function softDeleteChecklistItem({
   );
 }
 
+const treeTables = [
+  db.syncOutbox,
+  db.dailyEntries,
+  db.checklistItems,
+  db.categoryTags,
+];
+
 export async function indentChecklistItem({
   scope,
   itemId,
+  area,
 }: {
   scope: AppScope;
   itemId: string;
+  area?: AreaFilter;
 }): Promise<void> {
-  await db.transaction('rw', db.syncOutbox, db.checklistItems, async () => {
+  const selectVisible = await createAreaItemFilter(scope, area);
+
+  await db.transaction('rw', treeTables, async () => {
     const item = await getScopedChecklistItem(scope, itemId);
 
     if (!item) {
@@ -835,7 +529,9 @@ export async function indentChecklistItem({
 
     const activeItems = await getActiveChecklistItems(scope, item.dailyEntryId);
     const siblings = sortChecklistItems(
-      activeItems.filter((activeItem) => activeItem.parentId === item.parentId),
+      selectVisible(activeItems).filter(
+        (activeItem) => activeItem.parentId === item.parentId,
+      ),
     );
     const itemIndex = siblings.findIndex((sibling) => sibling.id === item.id);
     const previousSibling = siblings[itemIndex - 1];
@@ -847,7 +543,7 @@ export async function indentChecklistItem({
     const newSiblings = activeItems.filter(
       (activeItem) => activeItem.parentId === previousSibling.id,
     );
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       parentId: previousSibling.id,
       sortRank: createInsertRank({ siblings: newSiblings }),
@@ -857,6 +553,7 @@ export async function indentChecklistItem({
       'parentId',
       'sortRank',
     ]);
+    await alignTreeArea(scope, activeItems, item, previousSibling);
   });
 }
 
@@ -869,7 +566,7 @@ export async function moveChecklistItemToParent({
   itemId: string;
   parentItemId: string;
 }): Promise<void> {
-  await db.transaction('rw', db.syncOutbox, db.checklistItems, async () => {
+  await db.transaction('rw', treeTables, async () => {
     const item = await getScopedChecklistItem(scope, itemId);
 
     if (!item || item.id === parentItemId) {
@@ -900,7 +597,7 @@ export async function moveChecklistItemToParent({
     const newSiblings = activeItems.filter(
       (activeItem) => activeItem.parentId === parentItem.id,
     );
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       parentId: parentItem.id,
       sortRank: createInsertRank({ siblings: newSiblings }),
@@ -909,15 +606,37 @@ export async function moveChecklistItemToParent({
       'parentId',
       'sortRank',
     ]);
+    await alignTreeArea(scope, activeItems, item, parentItem);
 
     if (parentItem.collapsed) {
       await persistChecklistItemUpdate(
         scope,
-        touchChecklistItem(scope, { ...parentItem, collapsed: false }),
+        touchEntity(scope, { ...parentItem, collapsed: false }),
         ['collapsed'],
       );
     }
   });
+}
+
+function findItem(
+  items: readonly ChecklistItem[],
+  itemId: string | null,
+): ChecklistItem | null {
+  return items.find((item) => item.id === itemId) ?? null;
+}
+
+function isInsideTree(
+  items: readonly ChecklistItem[],
+  item: ChecklistItem,
+  rootItemId: string,
+): boolean {
+  let ancestor = findItem(items, item.parentId);
+
+  while (ancestor && ancestor.id !== rootItemId) {
+    ancestor = findItem(items, ancestor.parentId);
+  }
+
+  return ancestor !== null;
 }
 
 export async function moveChecklistItemToTarget({
@@ -931,7 +650,7 @@ export async function moveChecklistItemToTarget({
   targetItemId: string;
   placement: 'before' | 'after';
 }): Promise<void> {
-  await db.transaction('rw', db.syncOutbox, db.checklistItems, async () => {
+  await db.transaction('rw', treeTables, async () => {
     const item = await getScopedChecklistItem(scope, itemId);
 
     if (!item || item.id === targetItemId) return;
@@ -944,16 +663,7 @@ export async function moveChecklistItemToTarget({
 
     if (!targetItem) return;
 
-    let ancestor = targetParentId
-      ? activeItems.find((activeItem) => activeItem.id === targetParentId)
-      : undefined;
-
-    while (ancestor) {
-      if (ancestor.id === item.id) return;
-      ancestor = ancestor.parentId
-        ? activeItems.find((activeItem) => activeItem.id === ancestor?.parentId)
-        : undefined;
-    }
+    if (isInsideTree(activeItems, targetItem, item.id)) return;
 
     const siblings = sortChecklistItems(
       activeItems.filter(
@@ -967,7 +677,7 @@ export async function moveChecklistItemToTarget({
 
     if (targetIndex === -1) return;
 
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       parentId: targetParentId,
       sortRank:
@@ -985,6 +695,12 @@ export async function moveChecklistItemToTarget({
       'parentId',
       'sortRank',
     ]);
+    await alignTreeArea(
+      scope,
+      activeItems,
+      item,
+      findItem(activeItems, targetParentId),
+    );
   });
 }
 
@@ -995,7 +711,7 @@ export async function outdentChecklistItem({
   scope: AppScope;
   itemId: string;
 }): Promise<void> {
-  await db.transaction('rw', db.syncOutbox, db.checklistItems, async () => {
+  await db.transaction('rw', treeTables, async () => {
     const item = await getScopedChecklistItem(scope, itemId);
 
     if (!item?.parentId) {
@@ -1019,7 +735,7 @@ export async function outdentChecklistItem({
     const parentIndex = newSiblings.findIndex(
       (sibling) => sibling.id === parentItem.id,
     );
-    const updatedItem = touchChecklistItem(scope, {
+    const updatedItem = touchEntity(scope, {
       ...item,
       parentId: parentItem.parentId,
       sortRank: createSortRankBetween(
@@ -1032,6 +748,7 @@ export async function outdentChecklistItem({
       'parentId',
       'sortRank',
     ]);
+    await alignTreeArea(scope, activeItems, item, null);
   });
 }
 
@@ -1039,11 +756,15 @@ export async function reorderChecklistItem({
   scope,
   itemId,
   direction,
+  area,
 }: {
   scope: AppScope;
   itemId: string;
   direction: 'up' | 'down';
+  area?: AreaFilter;
 }): Promise<void> {
+  const selectVisible = await createAreaItemFilter(scope, area);
+
   await db.transaction(
     'rw',
     db.syncOutbox,
@@ -1060,7 +781,7 @@ export async function reorderChecklistItem({
         scope,
         item.dailyEntryId,
       );
-      const siblings = activeItems.filter(
+      const siblings = selectVisible(activeItems).filter(
         (activeItem) => activeItem.parentId === item.parentId,
       );
       const sortRank = createReorderedRank({
@@ -1073,7 +794,7 @@ export async function reorderChecklistItem({
         return;
       }
 
-      const updatedItem = touchChecklistItem(scope, {
+      const updatedItem = touchEntity(scope, {
         ...item,
         sortRank,
       });
@@ -1111,10 +832,14 @@ function compareByScheduledTime(
 export async function reorderChecklistItemsByScheduledTime({
   scope,
   dailyEntryId,
+  area,
 }: {
   scope: AppScope;
   dailyEntryId: string;
+  area?: AreaFilter;
 }): Promise<void> {
+  const selectVisible = await createAreaItemFilter(scope, area);
+
   await db.transaction(
     'rw',
     db.syncOutbox,
@@ -1132,12 +857,17 @@ export async function reorderChecklistItemsByScheduledTime({
       }
 
       const activeItems = await getActiveChecklistItems(scope, dailyEntryId);
-      const sortedRootItems = sortChecklistItems(
+      const rootItems = sortChecklistItems(
         activeItems.filter((item) => item.parentId === null),
-      ).sort(compareByScheduledTime);
+      );
+      const visibleRoots = new Set(selectVisible(rootItems));
+      const sortedVisibleRoots = [...visibleRoots].sort(compareByScheduledTime);
       let previousSortRank: string | null = null;
 
-      for (const item of sortedRootItems) {
+      for (const slot of rootItems) {
+        const item = visibleRoots.has(slot)
+          ? (sortedVisibleRoots.shift() ?? slot)
+          : slot;
         const nextSortRank = createSortRankBetween(previousSortRank, null);
         previousSortRank = nextSortRank;
 
@@ -1145,604 +875,14 @@ export async function reorderChecklistItemsByScheduledTime({
           continue;
         }
 
-        const updatedItem = touchChecklistItem(scope, {
-          ...item,
-          sortRank: nextSortRank,
-        });
-        await persistChecklistItemUpdate(scope, updatedItem, ['sortRank']);
+        await persistChecklistItemUpdate(
+          scope,
+          touchEntity(scope, { ...item, sortRank: nextSortRank }),
+          ['sortRank'],
+        );
       }
 
       await recalculateDailyEntrySummary({ scope, dailyEntryId });
     },
   );
-}
-
-async function cloneChecklistItemDescendants({
-  scope,
-  sourceItems,
-  targetDailyEntryId,
-  targetItems,
-  sourceParentId,
-  targetParentId,
-  previousSortRank,
-}: {
-  scope: AppScope;
-  sourceItems: ChecklistItem[];
-  targetDailyEntryId: string;
-  targetItems: ChecklistItem[];
-  sourceParentId: string;
-  targetParentId: string | null;
-  previousSortRank: string | null;
-}): Promise<string | null> {
-  let nextSortRank = previousSortRank;
-
-  for (const sourceItem of sortChecklistItems(
-    sourceItems.filter((item) => item.parentId === sourceParentId),
-  )) {
-    const currentSortRank = createSortRankBetween(nextSortRank, null);
-    const now = createTimestamp();
-    const clonedItem: ChecklistItem = {
-      id: createId(),
-      scopeId: scope.id,
-      dailyEntryId: targetDailyEntryId,
-      parentId: targetParentId,
-      text: sourceItem.text,
-      scheduledTime: sourceItem.scheduledTime,
-      checked: sourceItem.checked,
-      ignored: sourceItem.ignored,
-      markLevel: sourceItem.markLevel,
-      bold: sourceItem.bold,
-      priority: sourceItem.priority,
-      collapsed: sourceItem.collapsed,
-      categoryTagId: sourceItem.categoryTagId,
-      sortRank: currentSortRank,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      ...createSyncMetadata(scope, now),
-    };
-
-    await db.checklistItems.add(clonedItem);
-    await persistAccountEntityChange({
-      scope,
-      entityType: 'checklistItem',
-      entityId: clonedItem.id,
-      operation: 'upsert',
-      payload: clonedItem as unknown as Record<string, unknown>,
-      changedFields: ['created'],
-      baseRevision: null,
-    });
-
-    targetItems.push(clonedItem);
-    nextSortRank = currentSortRank;
-
-    nextSortRank =
-      (await cloneChecklistItemDescendants({
-        scope,
-        sourceItems,
-        targetDailyEntryId,
-        targetItems,
-        sourceParentId: sourceItem.id,
-        targetParentId: clonedItem.id,
-        previousSortRank: nextSortRank,
-      })) ?? nextSortRank;
-  }
-
-  return nextSortRank;
-}
-
-export async function duplicateChecklistItemToDate({
-  scope,
-  itemId,
-  targetDate,
-  timezone,
-}: {
-  scope: AppScope;
-  itemId: string;
-  targetDate: LocalDateString;
-  timezone: string;
-}): Promise<void> {
-  const sourceItem = await getScopedChecklistItem(scope, itemId);
-
-  if (!sourceItem || sourceItem.parentId !== null) {
-    return;
-  }
-
-  const sourceEntry = await db.dailyEntries.get(sourceItem.dailyEntryId);
-
-  if (
-    !sourceEntry ||
-    sourceEntry.scopeId !== scope.id ||
-    sourceEntry.deletedAt
-  ) {
-    return;
-  }
-
-  const targetEntry = await openOrCreateDailyEntry({
-    scope,
-    date: targetDate,
-    timezone,
-  });
-
-  await db.transaction(
-    'rw',
-    db.syncOutbox,
-    db.dailyEntries,
-    db.checklistItems,
-    async () => {
-      const activeSourceItems = await getActiveChecklistItems(
-        scope,
-        sourceEntry.id,
-      );
-      const subtreeIds = getChecklistSubtreeIds(
-        activeSourceItems,
-        sourceItem.id,
-      );
-      const sourceSubtreeItems = activeSourceItems.filter((item) =>
-        subtreeIds.has(item.id),
-      );
-      const targetItems = await getActiveChecklistItems(scope, targetEntry.id);
-      const targetRootItems = sortChecklistItems(
-        targetItems.filter((item) => item.parentId === null),
-      );
-      const targetInsertionRank = createInsertRank({
-        siblings: targetRootItems,
-      });
-      const now = createTimestamp();
-      const clonedRoot: ChecklistItem = {
-        id: createId(),
-        scopeId: scope.id,
-        dailyEntryId: targetEntry.id,
-        parentId: null,
-        text: sourceItem.text,
-        scheduledTime: sourceItem.scheduledTime,
-        checked: sourceItem.checked,
-        ignored: sourceItem.ignored,
-        markLevel: sourceItem.markLevel,
-        bold: sourceItem.bold,
-        priority: sourceItem.priority,
-        collapsed: sourceItem.collapsed,
-        categoryTagId: sourceItem.categoryTagId,
-        sortRank: targetInsertionRank,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-        ...createSyncMetadata(scope, now),
-      };
-
-      await db.checklistItems.add(clonedRoot);
-      await persistAccountEntityChange({
-        scope,
-        entityType: 'checklistItem',
-        entityId: clonedRoot.id,
-        operation: 'upsert',
-        payload: clonedRoot as unknown as Record<string, unknown>,
-        changedFields: ['created'],
-        baseRevision: null,
-      });
-
-      targetItems.push(clonedRoot);
-
-      await cloneChecklistItemDescendants({
-        scope,
-        sourceItems: sourceSubtreeItems,
-        targetDailyEntryId: targetEntry.id,
-        targetItems,
-        sourceParentId: sourceItem.id,
-        targetParentId: clonedRoot.id,
-        previousSortRank: targetInsertionRank,
-      });
-
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: targetEntry.id,
-      });
-    },
-  );
-}
-
-export async function moveChecklistItemToDate({
-  scope,
-  itemId,
-  targetDate,
-  timezone,
-}: {
-  scope: AppScope;
-  itemId: string;
-  targetDate: LocalDateString;
-  timezone: string;
-}): Promise<void> {
-  const sourceItem = await getScopedChecklistItem(scope, itemId);
-
-  if (!sourceItem || sourceItem.parentId !== null) {
-    return;
-  }
-
-  const sourceEntry = await db.dailyEntries.get(sourceItem.dailyEntryId);
-
-  if (
-    !sourceEntry ||
-    sourceEntry.scopeId !== scope.id ||
-    sourceEntry.deletedAt
-  ) {
-    return;
-  }
-
-  if (sourceEntry.date === targetDate) {
-    return;
-  }
-
-  const targetEntry = await openOrCreateDailyEntry({
-    scope,
-    date: targetDate,
-    timezone,
-  });
-
-  await db.transaction(
-    'rw',
-    db.syncOutbox,
-    db.dailyEntries,
-    db.checklistItems,
-    async () => {
-      const activeSourceItems = await getActiveChecklistItems(
-        scope,
-        sourceEntry.id,
-      );
-      const sourceSubtreeItems = getChecklistSubtreeItems(
-        activeSourceItems,
-        sourceItem.id,
-      );
-      const targetItems = await getActiveChecklistItems(scope, targetEntry.id);
-      const targetRootItems = sortChecklistItems(
-        targetItems.filter((item) => item.parentId === null),
-      );
-      const targetInsertionRank = createInsertRank({
-        siblings: targetRootItems,
-      });
-      let previousSortRank = targetInsertionRank;
-
-      for (const currentItem of sourceSubtreeItems) {
-        const nextSortRank =
-          currentItem.id === sourceItem.id
-            ? targetInsertionRank
-            : createSortRankBetween(previousSortRank, null);
-        const updatedItem = touchChecklistItem(scope, {
-          ...currentItem,
-          dailyEntryId: targetEntry.id,
-          sortRank: nextSortRank,
-        });
-
-        await persistChecklistItemUpdate(
-          scope,
-          updatedItem,
-          currentItem.id === sourceItem.id
-            ? ['dailyEntryId', 'sortRank']
-            : ['dailyEntryId'],
-        );
-
-        previousSortRank = nextSortRank;
-      }
-
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: sourceEntry.id,
-      });
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: targetEntry.id,
-      });
-    },
-  );
-}
-
-export async function duplicateChecklistItemsToDate({
-  scope,
-  sourceDailyEntryId,
-  targetDate,
-  timezone,
-}: {
-  scope: AppScope;
-  sourceDailyEntryId: string;
-  targetDate: LocalDateString;
-  timezone: string;
-}): Promise<void> {
-  const sourceEntry = await db.dailyEntries.get(sourceDailyEntryId);
-
-  if (
-    !sourceEntry ||
-    sourceEntry.scopeId !== scope.id ||
-    sourceEntry.deletedAt
-  ) {
-    return;
-  }
-
-  if (sourceEntry.date === targetDate) {
-    return;
-  }
-
-  const sourceItems = await getActiveChecklistItems(scope, sourceEntry.id);
-  const targetEntry = await openOrCreateDailyEntry({
-    scope,
-    date: targetDate,
-    timezone,
-  });
-
-  await db.transaction(
-    'rw',
-    db.syncOutbox,
-    db.dailyEntries,
-    db.checklistItems,
-    async () => {
-      const targetItems = await getActiveChecklistItems(scope, targetEntry.id);
-      const targetRootItems = sortChecklistItems(
-        targetItems.filter((item) => item.parentId === null),
-      );
-      const targetInsertionRank = createInsertRank({
-        siblings: targetRootItems,
-      });
-
-      await cloneChecklistChildrenToDailyEntry({
-        scope,
-        sourceItems,
-        targetDailyEntryId: targetEntry.id,
-        targetItems,
-        sourceParentId: null,
-        targetParentId: null,
-        previousSortRank: targetInsertionRank,
-      });
-
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: targetEntry.id,
-      });
-    },
-  );
-}
-
-export async function moveChecklistItemsToDate({
-  scope,
-  sourceDailyEntryId,
-  targetDate,
-  timezone,
-}: {
-  scope: AppScope;
-  sourceDailyEntryId: string;
-  targetDate: LocalDateString;
-  timezone: string;
-}): Promise<void> {
-  const sourceEntry = await db.dailyEntries.get(sourceDailyEntryId);
-
-  if (
-    !sourceEntry ||
-    sourceEntry.scopeId !== scope.id ||
-    sourceEntry.deletedAt
-  ) {
-    return;
-  }
-
-  if (sourceEntry.date === targetDate) {
-    return;
-  }
-
-  const sourceItems = await getActiveChecklistItems(scope, sourceEntry.id);
-  const targetEntry = await openOrCreateDailyEntry({
-    scope,
-    date: targetDate,
-    timezone,
-  });
-
-  await db.transaction(
-    'rw',
-    db.syncOutbox,
-    db.dailyEntries,
-    db.checklistItems,
-    async () => {
-      const targetItems = await getActiveChecklistItems(scope, targetEntry.id);
-      const targetRootItems = sortChecklistItems(
-        targetItems.filter((item) => item.parentId === null),
-      );
-      const targetInsertionRank = createInsertRank({
-        siblings: targetRootItems,
-      });
-
-      await moveChecklistChildrenToDailyEntry({
-        scope,
-        sourceItems,
-        targetDailyEntryId: targetEntry.id,
-        sourceParentId: null,
-        previousSortRank: targetInsertionRank,
-      });
-
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: sourceEntry.id,
-      });
-      await recalculateDailyEntrySummary({
-        scope,
-        dailyEntryId: targetEntry.id,
-      });
-    },
-  );
-}
-
-export async function applyChecklistTemplateToDateRange({
-  scope,
-  startDate,
-  endDate,
-  selectedWeekdays,
-  templateItems,
-  timezone,
-}: {
-  scope: AppScope;
-  startDate: LocalDateString;
-  endDate: LocalDateString;
-  selectedWeekdays: readonly WeekdayIndex[];
-  templateItems: ChecklistTemplateItem[];
-  timezone: string;
-}): Promise<LocalDateString[]> {
-  const filteredTemplateItems = filterChecklistTemplateItems(templateItems);
-
-  if (filteredTemplateItems.length === 0) {
-    return [];
-  }
-
-  const matchingDates = getDatesInRangeForWeekdays({
-    startDate,
-    endDate,
-    selectedWeekdays,
-  });
-
-  for (const date of matchingDates) {
-    const dailyEntry = await openOrCreateDailyEntry({
-      scope,
-      date,
-      timezone,
-    });
-
-    await db.transaction(
-      'rw',
-      db.syncOutbox,
-      db.dailyEntries,
-      db.checklistItems,
-      async () => {
-        const activeItems = await getActiveChecklistItems(scope, dailyEntry.id);
-
-        async function cloneTemplateChildren({
-          sourceParentId,
-          targetParentId,
-        }: {
-          sourceParentId: string | null;
-          targetParentId: string | null;
-        }): Promise<void> {
-          let previousSortRank =
-            sortChecklistItems(
-              activeItems.filter((item) => item.parentId === targetParentId),
-            ).at(-1)?.sortRank ?? null;
-
-          for (const templateItem of getSortedTemplateChildren(
-            filteredTemplateItems,
-            sourceParentId,
-          )) {
-            const now = createTimestamp();
-            const item: ChecklistItem = {
-              id: createId(),
-              scopeId: scope.id,
-              dailyEntryId: dailyEntry.id,
-              parentId: targetParentId,
-              text: templateItem.text,
-              scheduledTime: templateItem.scheduledTime ?? null,
-              checked: templateItem.checked,
-              ignored: templateItem.ignored,
-              markLevel: templateItem.markLevel,
-              bold: templateItem.bold,
-              priority: templateItem.priority,
-              collapsed: templateItem.collapsed,
-              categoryTagId: templateItem.categoryTagId,
-              sortRank: createSortRankBetween(previousSortRank, null),
-              createdAt: now,
-              updatedAt: now,
-              deletedAt: null,
-              ...createSyncMetadata(scope, now),
-            };
-
-            await db.checklistItems.add(item);
-            await persistAccountEntityChange({
-              scope,
-              entityType: 'checklistItem',
-              entityId: item.id,
-              operation: 'upsert',
-              payload: item as unknown as Record<string, unknown>,
-              changedFields: ['created'],
-              baseRevision: null,
-            });
-
-            activeItems.push(item);
-            previousSortRank = item.sortRank;
-
-            await cloneTemplateChildren({
-              sourceParentId: templateItem.id,
-              targetParentId: item.id,
-            });
-          }
-        }
-
-        await cloneTemplateChildren({
-          sourceParentId: null,
-          targetParentId: null,
-        });
-        await recalculateDailyEntrySummary({
-          scope,
-          dailyEntryId: dailyEntry.id,
-        });
-      },
-    );
-  }
-
-  return matchingDates;
-}
-
-export async function clearChecklistItemsFromDateRange({
-  scope,
-  startDate,
-  endDate,
-  selectedWeekdays,
-}: {
-  scope: AppScope;
-  startDate: LocalDateString;
-  endDate: LocalDateString;
-  selectedWeekdays: readonly WeekdayIndex[];
-}): Promise<LocalDateString[]> {
-  const matchingDates = getDatesInRangeForWeekdays({
-    startDate,
-    endDate,
-    selectedWeekdays,
-  });
-
-  if (matchingDates.length === 0) {
-    return [];
-  }
-
-  const matchingDateSet = new Set(matchingDates);
-  const clearedDates = new Set<LocalDateString>();
-
-  await db.transaction(
-    'rw',
-    db.syncOutbox,
-    db.dailyEntries,
-    db.checklistItems,
-    async () => {
-      const entries = await db.dailyEntries
-        .where('scopeId')
-        .equals(scope.id)
-        .filter(
-          (entry) =>
-            entry.deletedAt === null && matchingDateSet.has(entry.date),
-        )
-        .toArray();
-
-      for (const entry of entries) {
-        const activeItems = await getActiveChecklistItems(scope, entry.id);
-
-        if (activeItems.length === 0) {
-          continue;
-        }
-
-        for (const activeItem of activeItems) {
-          const updatedItem = touchChecklistItem(scope, {
-            ...activeItem,
-            deletedAt: createTimestamp(),
-          });
-          await persistChecklistItemUpdate(scope, updatedItem, ['deletedAt']);
-        }
-
-        await recalculateDailyEntrySummary({
-          scope,
-          dailyEntryId: entry.id,
-        });
-        clearedDates.add(entry.date);
-      }
-    },
-  );
-
-  return matchingDates.filter((date) => clearedDates.has(date));
 }

@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enDictionary } from '@/lib/i18n/dictionaries/en';
 import { CalendarImportDialog } from '@/features/calendar/calendar-import-dialog';
 
 const { importCalendarDaysMock, toastErrorMock } = vi.hoisted(() => ({
@@ -26,6 +27,9 @@ vi.mock('@/components/ui/toast', () => ({
 vi.mock('@/providers', () => ({
   useAppContext: () => ({
     dictionary: {
+      areas: enDictionary.areas,
+      day: enDictionary.day,
+      routines: enDictionary.routines,
       actions: {
         cancel: 'Cancel',
       },
@@ -71,6 +75,7 @@ describe('CalendarImportDialog', () => {
     importCalendarDaysMock.mockReset();
     toastErrorMock.mockReset();
     importCalendarDaysMock.mockResolvedValue({
+      unresolvedAreaNames: [],
       dates: ['2026-07-26'],
       createdCategoryCount: 1,
       itemCount: 2,

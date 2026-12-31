@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock3, LayoutList } from 'lucide-react';
+import { Clock3 } from 'lucide-react';
 import {
   useCallback,
   useMemo,
@@ -11,28 +11,23 @@ import {
   type SetStateAction,
 } from 'react';
 import {
-  buildCompletionStateSettings,
   moveTreeItemToTarget,
   TaskTreeBulkActions,
   TaskTreeCategoryTabs,
   TaskTreeEditableRow,
-  TaskTreeRowActionsMenu,
   TreeListPanel,
   type TaskTreeRowActionPreferences,
 } from '@/components/app';
 import { IconButton } from '@/components/ui';
-import { useCategoryTags } from '@/features/categories';
-import {
-  defaultCategoryViewMode,
-  useCategoryViewMode,
-  type CategoryViewMode,
-} from '@/hooks/use-category-view-mode';
+import { CategoryAreaScope, useCategoryTags } from '@/features/categories';
+import { useCategoryViewMode } from '@/hooks/use-category-view-mode';
 import { useCompletionStates } from '@/hooks/use-completion-states';
 import { useTreeBulkActions } from '@/hooks/use-tree-bulk-actions';
 import { useTreeSelection } from '@/hooks/use-tree-selection';
 import { useTaskTreeRowActionPreferences } from '@/hooks/use-task-tree-row-action-visibility';
 import type {
-  AppScopeId,
+  AppScope,
+  CategoryTag,
   ChecklistItem,
   TaskCompletionSettings,
   TaskCompletionValues,
@@ -58,7 +53,6 @@ import {
 import {
   ALL_CATEGORY_TAB_ID,
   buildCategoryTabs,
-  createId,
   filterRowsByCategoryTab,
   getSelectionCompletionValues,
   resolveActiveCategoryTab,
@@ -69,62 +63,23 @@ import {
   collectChecklistSubtreeRowIds,
   type VisibleChecklistRow,
 } from './checklist-tree';
+import { SelectionAreaMenu } from '@/features/areas/task-area';
+import { useChecklistRowArea } from './use-checklist-row-area';
+import { useAreas } from '@/features/areas/area-scope';
+import {
+  applyPendingChecklistRowState,
+  collectPrunedChecklistDraftIds,
+  createChecklistDraftItem,
+  filterRowCategoryTagMap,
+  getSharedAreaId,
+  pruneChecklistDraftItems,
+  type ChecklistDraftItem,
+  type ChecklistSurfaceRow,
+} from './checklist-drafts';
+import { ChecklistPreferencesMenu } from './checklist-preferences-menu';
 import { useChecklistTree } from './use-checklist-tree';
 
 const checklistInputSelector = '[data-checklist-input="true"]';
-
-interface ChecklistDraftItem extends ChecklistItem {
-  beforeItemId: string | null;
-  isDraft: true;
-  afterItemId: string | null;
-  isPersisting?: boolean;
-}
-
-type ChecklistSurfaceRow = VisibleChecklistRow & {
-  item: VisibleChecklistRow['item'] | ChecklistDraftItem;
-};
-
-function createChecklistDraftItem({
-  categoryTagId = null,
-  dailyEntryId,
-  parentId,
-  scopeId,
-  afterItemId = null,
-}: {
-  categoryTagId?: string | null;
-  dailyEntryId: string;
-  parentId: string | null;
-  scopeId: AppScopeId;
-  afterItemId?: string | null;
-}): ChecklistDraftItem {
-  const now = new Date().toISOString();
-
-  return {
-    id: createId(),
-    scopeId,
-    dailyEntryId,
-    parentId,
-    text: '',
-    scheduledTime: null,
-    checked: false,
-    ignored: false,
-    markLevel: 0,
-    bold: false,
-    priority: false,
-    collapsed: false,
-    categoryTagId,
-    sortRank: 'draft',
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-    syncStatus: 'local',
-    remoteRevision: null,
-    clientUpdatedAt: now,
-    isDraft: true,
-    afterItemId,
-    beforeItemId: null,
-  };
-}
 
 function findRowSubtreeEndIndex(
   rows: ChecklistSurfaceRow[],
@@ -264,87 +219,15 @@ function insertChecklistDraftRows(
   );
 }
 
-function pruneChecklistDraftItems(
-  drafts: ChecklistDraftItem[],
-  deletedIds: ReadonlySet<string>,
-): ChecklistDraftItem[] {
-  const prunedIds = collectPrunedChecklistDraftIds(drafts, deletedIds);
-
-  return drafts.filter((draft) => !prunedIds.has(draft.id));
-}
-
-function collectPrunedChecklistDraftIds(
-  drafts: ChecklistDraftItem[],
-  deletedIds: ReadonlySet<string>,
-): Set<string> {
-  const prunedIds = new Set(deletedIds);
-  let didAddPrunedDraft = true;
-
-  while (didAddPrunedDraft) {
-    didAddPrunedDraft = false;
-
-    for (const draft of drafts) {
-      if (
-        !prunedIds.has(draft.id) &&
-        (prunedIds.has(draft.parentId ?? '') ||
-          prunedIds.has(draft.afterItemId ?? '') ||
-          prunedIds.has(draft.beforeItemId ?? ''))
-      ) {
-        prunedIds.add(draft.id);
-        didAddPrunedDraft = true;
-      }
-    }
-  }
-
-  return new Set(
-    drafts.filter((draft) => prunedIds.has(draft.id)).map((draft) => draft.id),
-  );
-}
-
-function applyPendingChecklistRowState(
-  rows: ChecklistSurfaceRow[],
-  pendingDeletedItemIds: ReadonlySet<string>,
-  pendingCollapsedItemIds: ReadonlySet<string>,
-): ChecklistSurfaceRow[] {
-  const nextRows: ChecklistSurfaceRow[] = [];
-  let hiddenBelowDepth: number | null = null;
-
-  for (const row of rows) {
-    if (hiddenBelowDepth !== null && row.depth > hiddenBelowDepth) {
-      continue;
-    }
-
-    hiddenBelowDepth = null;
-
-    if (pendingDeletedItemIds.has(row.item.id)) {
-      hiddenBelowDepth = row.depth;
-      continue;
-    }
-
-    if (pendingCollapsedItemIds.has(row.item.id)) {
-      nextRows.push({
-        ...row,
-        item: { ...row.item, collapsed: true },
-      });
-      hiddenBelowDepth = row.depth;
-      continue;
-    }
-
-    nextRows.push(row);
-  }
-
-  return nextRows;
-}
-
 export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
   const { dictionary, scope } = useAppContext();
   const rows = useChecklistTree(scope, dailyEntryId);
+  const { areaId, creationAreaId, filter } = useAreas();
   const [draftItems, setDraftItems] = useState<ChecklistDraftItem[]>([]);
-  const {
-    actionPreferences,
-    applyActionPreferencesToOtherSurface,
-    setActionPreferences,
-  } = useTaskTreeRowActionPreferences('checklist_item');
+  const { actionPreferences } = useTaskTreeRowActionPreferences(
+    'checklist_item',
+    areaId,
+  );
   const deletedDraftItemIdsRef = useRef(new Set<string>());
   const [pendingCollapsedItemIds, setPendingCollapsedItemIds] = useState(
     () => new Set<string>(),
@@ -367,9 +250,8 @@ export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
       ),
     [pendingCollapsedItemIds, pendingDeletedItemIds, rowsWithDrafts],
   );
-  const { setViewMode, viewMode } = useCategoryViewMode('checklist_item');
-  const { completionSettings, setCompletionSettings } =
-    useCompletionStates('checklist_item');
+  const { viewMode } = useCategoryViewMode('checklist_item', areaId);
+  const { completionSettings } = useCompletionStates('checklist_item', areaId);
   const [requestedCategoryTabId, setRequestedCategoryTabId] =
     useState(ALL_CATEGORY_TAB_ID);
   const categoryTabs = useMemo(
@@ -529,13 +411,16 @@ export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
 
     const nextDraft = createChecklistDraftItem({
       categoryTagId: activeCategoryTab?.categoryTagId ?? null,
+      areaId:
+        categoryTags.find((tag) => tag.id === activeCategoryTab?.categoryTagId)
+          ?.areaId ?? creationAreaId,
       dailyEntryId,
       parentId: null,
       scopeId: scope.id,
     });
     setDraftItems((currentDrafts) => [...currentDrafts, nextDraft]);
     return nextDraft.id;
-  }, [activeCategoryTab, dailyEntryId, scope]);
+  }, [activeCategoryTab, categoryTags, dailyEntryId, scope, creationAreaId]);
   const selectedItems = rows
     .map((row) => row.item)
     .filter((item) => selectedIds.has(item.id));
@@ -609,46 +494,54 @@ export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
         onAddRoot={createRootItem}
         onClearSelection={clearSelection}
         selectionActions={
-          <TaskTreeBulkActions
-            actionPreferences={actionPreferences}
-            allBold={allSelectedBold}
-            allPriority={allSelectedPriority}
-            completionSettings={completionSettings}
-            completionValues={selectedCompletionValues}
-            labels={{
-              bold: dictionary.dayEditor.bulkBold,
-              category: dictionary.dayEditor.bulkCategory,
-              clearCategory: dictionary.dayEditor.clearCategory,
-              delete: dictionary.dayEditor.bulkDelete,
-              priority: dictionary.dayEditor.bulkPriority,
-              selected: selectedLabel,
-              mark: dictionary.dayEditor.bulkMark,
-            }}
-            surface="checklist_item"
-            onAssignCategory={assignBulkCategory}
-            onDelete={openBulkDeleteDialog}
-            onToggleChecked={toggleSelectedItemsChecked}
-            onToggleBold={async () => {
-              const nextBold = !allSelectedBold;
-              await Promise.all(
-                selectedItems
-                  .filter((item) => item.bold !== nextBold)
-                  .map((item) =>
-                    toggleChecklistItemBold({ scope, itemId: item.id }),
-                  ),
-              );
-            }}
-            onTogglePriority={async () => {
-              const nextPriority = !allSelectedPriority;
-              await Promise.all(
-                selectedItems
-                  .filter((item) => item.priority !== nextPriority)
-                  .map((item) =>
-                    toggleChecklistItemPriority({ scope, itemId: item.id }),
-                  ),
-              );
-            }}
-          />
+          <CategoryAreaScope areaId={getSharedAreaId(selectedItems)}>
+            <TaskTreeBulkActions
+              areaAction={
+                <SelectionAreaMenu
+                  areaId={getSharedAreaId(selectedItems)}
+                  itemIds={[...selectedIds]}
+                />
+              }
+              actionPreferences={actionPreferences}
+              allBold={allSelectedBold}
+              allPriority={allSelectedPriority}
+              completionSettings={completionSettings}
+              completionValues={selectedCompletionValues}
+              labels={{
+                bold: dictionary.dayEditor.bulkBold,
+                category: dictionary.dayEditor.bulkCategory,
+                clearCategory: dictionary.dayEditor.clearCategory,
+                delete: dictionary.dayEditor.bulkDelete,
+                priority: dictionary.dayEditor.bulkPriority,
+                selected: selectedLabel,
+                mark: dictionary.dayEditor.bulkMark,
+              }}
+              surface="checklist_item"
+              onAssignCategory={assignBulkCategory}
+              onDelete={openBulkDeleteDialog}
+              onToggleChecked={toggleSelectedItemsChecked}
+              onToggleBold={async () => {
+                const nextBold = !allSelectedBold;
+                await Promise.all(
+                  selectedItems
+                    .filter((item) => item.bold !== nextBold)
+                    .map((item) =>
+                      toggleChecklistItemBold({ scope, itemId: item.id }),
+                    ),
+                );
+              }}
+              onTogglePriority={async () => {
+                const nextPriority = !allSelectedPriority;
+                await Promise.all(
+                  selectedItems
+                    .filter((item) => item.priority !== nextPriority)
+                    .map((item) =>
+                      toggleChecklistItemPriority({ scope, itemId: item.id }),
+                    ),
+                );
+              }}
+            />
+          </CategoryAreaScope>
         }
         toolbarActions={
           <>
@@ -660,76 +553,13 @@ export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
                 void reorderChecklistItemsByScheduledTime({
                   scope,
                   dailyEntryId,
+                  area: filter,
                 })
               }
             >
               <Clock3 aria-hidden="true" className="size-4" />
             </IconButton>
-            <TaskTreeRowActionsMenu
-              labels={{
-                actions: {
-                  add: dictionary.dayEditor.addChild,
-                  bold: dictionary.dayEditor.bulkBold,
-                  category: dictionary.dayEditor.bulkCategory,
-                  clearCategory: dictionary.dayEditor.clearCategory,
-                  delete: dictionary.dayEditor.bulkDelete,
-                  drag: dictionary.dayEditor.dragAndDrop,
-                  indent: dictionary.dayEditor.indentItem,
-                  moveDown: dictionary.dayEditor.moveItemDown,
-                  moveUp: dictionary.dayEditor.moveItemUp,
-                  outdent: dictionary.dayEditor.outdentItem,
-                  priority: dictionary.dayEditor.bulkPriority,
-                  scheduledTime: dictionary.dayEditor.itemTime,
-                  scheduledDate: dictionary.dayEditor.itemDate,
-                },
-                applyToOtherSurface: dictionary.dayEditor.applyToOtherSurface,
-                close: dictionary.actions.cancel,
-                configure: dictionary.dayEditor.configurePreferences,
-                hidden: dictionary.dayEditor.actionHidden,
-                inline: dictionary.dayEditor.actionOnRow,
-                menu: dictionary.dayEditor.actionInMenu,
-                reset: dictionary.dayEditor.resetPreferences,
-                title: dictionary.dayEditor.preferencesTitle,
-                visible: dictionary.dayEditor.actionVisible,
-              }}
-              settings={[
-                {
-                  choices: [
-                    {
-                      label: dictionary.calendar.viewModeList,
-                      value: 'list',
-                    },
-                    {
-                      label: dictionary.calendar.viewModeTabs,
-                      value: 'tabs',
-                    },
-                  ],
-                  defaultValue: defaultCategoryViewMode,
-                  icon: LayoutList,
-                  key: 'viewMode',
-                  label: dictionary.calendar.viewMode,
-                  value: viewMode,
-                  onChange: (nextViewMode) =>
-                    setViewMode(nextViewMode as CategoryViewMode),
-                },
-                ...buildCompletionStateSettings({
-                  completionSettings,
-                  labels: {
-                    completionIgnoredState:
-                      dictionary.dayEditor.completionIgnoredState,
-                    completionLevels: dictionary.dayEditor.completionLevels,
-                    settingDisabled: dictionary.dayEditor.settingDisabled,
-                    settingEnabled: dictionary.dayEditor.settingEnabled,
-                  },
-                  onChange: setCompletionSettings,
-                }),
-              ]}
-              value={actionPreferences}
-              onApplyToOtherSurface={(nextPreferences) =>
-                void applyActionPreferencesToOtherSurface(nextPreferences)
-              }
-              onChange={setActionPreferences}
-            />
+            <ChecklistPreferencesMenu />
           </>
         }
       >
@@ -759,6 +589,53 @@ export function ChecklistSurface({ dailyEntryId }: { dailyEntryId: string }) {
   );
 }
 
+async function saveChecklistDraft({
+  dailyEntryId,
+  deletedDraftItemIds,
+  draft,
+  scope,
+  text,
+}: {
+  dailyEntryId: string;
+  deletedDraftItemIds: ReadonlySet<string>;
+  draft: ChecklistDraftItem;
+  scope: AppScope;
+  text: string;
+}) {
+  await createChecklistItem({
+    scope,
+    dailyEntryId,
+    id: draft.id,
+    parentId: draft.parentId,
+    afterItemId: draft.afterItemId,
+    scheduledTime: draft.scheduledTime,
+    areaId: draft.areaId,
+    bold: draft.bold,
+    text,
+  });
+
+  if (draft.categoryTagId) {
+    await assignChecklistItemCategory({
+      scope,
+      itemId: draft.id,
+      categoryTagId: draft.categoryTagId,
+    });
+  }
+
+  if (draft.beforeItemId) {
+    await moveChecklistItemToTarget({
+      scope,
+      itemId: draft.id,
+      targetItemId: draft.beforeItemId,
+      placement: 'before',
+    });
+  }
+
+  if (deletedDraftItemIds.has(draft.id)) {
+    await softDeleteChecklistItem({ scope, itemId: draft.id });
+  }
+}
+
 function ChecklistRow({
   actionPreferences,
   categoryTagMap,
@@ -778,7 +655,7 @@ function ChecklistRow({
   setDraftItems,
 }: {
   actionPreferences: TaskTreeRowActionPreferences;
-  categoryTagMap: Map<string, { colorHex: string; name: string }>;
+  categoryTagMap: Map<string, CategoryTag>;
   completionSettings: TaskCompletionSettings;
   dailyEntryId: string;
   deletedDraftItemIdsRef: MutableRefObject<Set<string>>;
@@ -796,6 +673,14 @@ function ChecklistRow({
 }) {
   const { dictionary, scope } = useAppContext();
   const { item, depth, hasChildren } = row;
+  const { filter } = useAreas();
+  const areaProps = useChecklistRowArea({
+    categoryTagMap,
+    isRoot: depth === 0 && !isSelectionMode,
+    item,
+    setDraftItems,
+  });
+
   if (!scope) {
     return null;
   }
@@ -886,7 +771,12 @@ function ChecklistRow({
           placement,
         }),
       onReorder: (movingItemId, direction) =>
-        reorderChecklistItem({ scope, itemId: movingItemId, direction }),
+        reorderChecklistItem({
+          scope,
+          itemId: movingItemId,
+          direction,
+          area: filter,
+        }),
     });
   }
 
@@ -906,37 +796,13 @@ function ChecklistRow({
     );
 
     try {
-      await createChecklistItem({
-        scope,
+      await saveChecklistDraft({
         dailyEntryId,
-        id: item.id,
-        parentId: item.parentId,
-        afterItemId: item.afterItemId,
-        scheduledTime: item.scheduledTime,
-        bold: item.bold,
+        deletedDraftItemIds: deletedDraftItemIdsRef.current,
+        draft: item,
+        scope,
         text,
       });
-
-      if (item.categoryTagId) {
-        await assignChecklistItemCategory({
-          scope,
-          itemId: item.id,
-          categoryTagId: item.categoryTagId,
-        });
-      }
-
-      if (item.beforeItemId) {
-        await moveChecklistItemToTarget({
-          scope,
-          itemId: item.id,
-          targetItemId: item.beforeItemId,
-          placement: 'before',
-        });
-      }
-
-      if (deletedDraftItemIdsRef.current.has(item.id)) {
-        await softDeleteChecklistItem({ scope, itemId: item.id });
-      }
     } catch (error) {
       setDraftItems((currentDrafts) =>
         currentDrafts.map((draft) =>
@@ -953,7 +819,7 @@ function ChecklistRow({
     }
 
     if (!isDraft) {
-      return indentChecklistItem({ scope, itemId: item.id });
+      return indentChecklistItem({ scope, itemId: item.id, area: filter });
     }
 
     const currentSiblingIndex = siblingIds.indexOf(item.id);
@@ -1044,138 +910,148 @@ function ChecklistRow({
     );
   }
 
+  function addDraft(placement: {
+    afterItemId?: string;
+    parentId: string | null;
+  }) {
+    if (!scope) {
+      return null;
+    }
+
+    const newDraft = createChecklistDraftItem({
+      areaId: item.areaId,
+      dailyEntryId,
+      scopeId: scope.id,
+      ...placement,
+    });
+
+    setDraftItems((currentDrafts) => [...currentDrafts, newDraft]);
+
+    return newDraft.id;
+  }
+
   return (
-    <TaskTreeEditableRow
-      actionPreferences={actionPreferences}
-      bold={item.bold}
-      categoryTagId={item.categoryTagId}
-      categoryTagMap={categoryTagMap}
-      checked={item.checked}
-      completionSettings={completionSettings}
-      ignored={item.ignored}
-      markLevel={item.markLevel}
-      collapsed={item.collapsed}
-      depth={depth}
-      hasChildren={hasChildren}
-      inputDataAttribute="data-checklist-input"
-      inputSelector={checklistInputSelector}
-      isFirstSibling={isFirstVisibleSibling}
-      isLastSibling={isLastVisibleSibling}
-      itemId={item.id}
-      labels={{
-        ...dictionary.dayEditor,
-        cancel: dictionary.actions.cancel,
-        delete: dictionary.actions.delete,
-      }}
-      parentId={item.parentId}
-      priority={item.priority}
-      scheduledTime={item.scheduledTime}
-      selection={
-        isDraft
-          ? undefined
-          : {
-              isSelected,
-              isSelectionMode,
-              onBulkAssignCategory,
-              onBulkDelete,
-              onBulkToggleChecked,
-              onToggle: (shiftKey) => onToggleSelect(item.id, shiftKey),
-            }
-      }
-      siblingIds={siblingIds}
-      surface="checklist_item"
-      text={item.text}
-      showScheduledTime={true}
-      isDraft={isDraft}
-      onAssignCategory={(categoryTagId) =>
-        assignChecklistItemCategory({
-          scope,
-          itemId: item.id,
-          categoryTagId,
-        })
-      }
-      onCreateChild={async () => {
-        const newDraft = createChecklistDraftItem({
-          dailyEntryId,
-          parentId: item.id,
-          scopeId: scope.id,
-        });
-        setDraftItems((currentDrafts) => [...currentDrafts, newDraft]);
-        return newDraft.id;
-      }}
-      onCreateSibling={async () => {
-        const newDraft = createChecklistDraftItem({
-          dailyEntryId,
-          parentId: item.parentId,
-          scopeId: scope.id,
-          afterItemId: item.id,
-        });
-        setDraftItems((currentDrafts) => [...currentDrafts, newDraft]);
-        return newDraft.id;
-      }}
-      onDelete={() =>
-        isDraft
-          ? setDraftItems((currentDrafts) =>
-              currentDrafts.filter((draft) => draft.id !== item.id),
-            )
-          : onDeleteItem(item.id)
-      }
-      onIndent={indentItem}
-      onMoveTo={moveItemToTarget}
-      onMoveDown={() => moveItem('down')}
-      onMoveUp={() => moveItem('up')}
-      onOutdent={outdentItem}
-      onSaveText={(text) =>
-        isDraft
-          ? persistDraftItem(text)
-          : updateChecklistItemText({ scope, itemId: item.id, text })
-      }
-      onSaveTime={(scheduledTime) =>
-        isDraft
-          ? setDraftItems((currentDrafts) =>
-              currentDrafts.map((draft) =>
-                draft.id === item.id ? { ...draft, scheduledTime } : draft,
-              ),
-            )
-          : updateChecklistItemScheduledTime({
-              scope,
-              itemId: item.id,
-              scheduledTime,
-            })
-      }
-      onSetCompletion={(nextValues) =>
-        isDraft
-          ? Promise.resolve()
-          : setChecklistItemsChecked({
-              scope,
-              itemIds: [item.id],
-              checked: nextValues.completed,
-              ignored: nextValues.ignored,
-              markLevel: nextValues.markLevel,
-            })
-      }
-      onToggleChecked={() =>
-        isDraft
-          ? Promise.resolve()
-          : toggleChecklistItemChecked({
-              scope,
-              itemId: item.id,
-              completionSettings,
-            })
-      }
-      onToggleBold={() =>
-        isDraft
-          ? setDraftItems((currentDrafts) =>
-              currentDrafts.map((draft) =>
-                draft.id === item.id ? { ...draft, bold: !draft.bold } : draft,
-              ),
-            )
-          : toggleChecklistItemBold({ scope, itemId: item.id })
-      }
-      onToggleCollapsed={toggleCollapsed}
-      onTogglePriority={() =>
-        toggleChecklistItemPriority({ scope, itemId: item.id })
-      }
-    />
+    <CategoryAreaScope areaId={item.areaId ?? null}>
+      <TaskTreeEditableRow
+        {...areaProps}
+        actionPreferences={actionPreferences}
+        bold={item.bold}
+        categoryTagId={item.categoryTagId}
+        categoryTagMap={filterRowCategoryTagMap(categoryTagMap, item)}
+        checked={item.checked}
+        completionSettings={completionSettings}
+        ignored={item.ignored}
+        markLevel={item.markLevel}
+        collapsed={item.collapsed}
+        depth={depth}
+        hasChildren={hasChildren}
+        inputDataAttribute="data-checklist-input"
+        inputSelector={checklistInputSelector}
+        isFirstSibling={isFirstVisibleSibling}
+        isLastSibling={isLastVisibleSibling}
+        itemId={item.id}
+        labels={{
+          ...dictionary.dayEditor,
+          cancel: dictionary.actions.cancel,
+          delete: dictionary.actions.delete,
+        }}
+        parentId={item.parentId}
+        priority={item.priority}
+        scheduledTime={item.scheduledTime}
+        selection={
+          isDraft
+            ? undefined
+            : {
+                isSelected,
+                isSelectionMode,
+                onBulkAssignCategory,
+                onBulkDelete,
+                onBulkToggleChecked,
+                onToggle: (shiftKey) => onToggleSelect(item.id, shiftKey),
+              }
+        }
+        siblingIds={siblingIds}
+        surface="checklist_item"
+        text={item.text}
+        showScheduledTime={true}
+        isDraft={isDraft}
+        onAssignCategory={(categoryTagId) =>
+          assignChecklistItemCategory({
+            scope,
+            itemId: item.id,
+            categoryTagId,
+          })
+        }
+        onCreateChild={async () => addDraft({ parentId: item.id })}
+        onCreateSibling={async () =>
+          addDraft({ afterItemId: item.id, parentId: item.parentId })
+        }
+        onDelete={() =>
+          isDraft
+            ? setDraftItems((currentDrafts) =>
+                currentDrafts.filter((draft) => draft.id !== item.id),
+              )
+            : onDeleteItem(item.id)
+        }
+        onIndent={indentItem}
+        onMoveTo={moveItemToTarget}
+        onMoveDown={() => moveItem('down')}
+        onMoveUp={() => moveItem('up')}
+        onOutdent={outdentItem}
+        onSaveText={(text) =>
+          isDraft
+            ? persistDraftItem(text)
+            : updateChecklistItemText({ scope, itemId: item.id, text })
+        }
+        onSaveTime={(scheduledTime) =>
+          isDraft
+            ? setDraftItems((currentDrafts) =>
+                currentDrafts.map((draft) =>
+                  draft.id === item.id ? { ...draft, scheduledTime } : draft,
+                ),
+              )
+            : updateChecklistItemScheduledTime({
+                scope,
+                itemId: item.id,
+                scheduledTime,
+              })
+        }
+        onSetCompletion={(nextValues) =>
+          isDraft
+            ? Promise.resolve()
+            : setChecklistItemsChecked({
+                scope,
+                itemIds: [item.id],
+                checked: nextValues.completed,
+                ignored: nextValues.ignored,
+                markLevel: nextValues.markLevel,
+              })
+        }
+        onToggleChecked={() =>
+          isDraft
+            ? Promise.resolve()
+            : toggleChecklistItemChecked({
+                scope,
+                itemId: item.id,
+                completionSettings,
+              })
+        }
+        onToggleBold={() =>
+          isDraft
+            ? setDraftItems((currentDrafts) =>
+                currentDrafts.map((draft) =>
+                  draft.id === item.id
+                    ? { ...draft, bold: !draft.bold }
+                    : draft,
+                ),
+              )
+            : toggleChecklistItemBold({ scope, itemId: item.id })
+        }
+        onToggleCollapsed={toggleCollapsed}
+        onTogglePriority={() =>
+          toggleChecklistItemPriority({ scope, itemId: item.id })
+        }
+      />
+    </CategoryAreaScope>
   );
 }

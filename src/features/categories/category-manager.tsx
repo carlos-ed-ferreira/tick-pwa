@@ -2,10 +2,17 @@
 
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
-import { Dialog, IconButton, Input } from '@/components/ui';
-import { useDebouncedInlineEdit } from '@/hooks/use-debounced-inline-edit';
-import type { CategoryTag, CategoryTagSurface } from '@/lib/domain';
+import { Dialog, IconButton, Input, toast } from '@/components/ui';
 import {
+  AreaIcon,
+  AreaPickMenu,
+  useAreaName,
+  useAreas,
+} from '@/features/areas';
+import { useDebouncedInlineEdit } from '@/hooks/use-debounced-inline-edit';
+import type { Area, CategoryTag, CategoryTagSurface } from '@/lib/domain';
+import {
+  assignCategoryTagArea,
   createCategoryTag,
   reorderCategoryTag,
   softDeleteCategoryTag,
@@ -22,6 +29,40 @@ export function canUseOwnName(surface: CategoryTagSurface): boolean {
   return surface === 'goal_group' || surface === 'goal';
 }
 
+function isAreaSurface(surface: CategoryTagSurface): boolean {
+  return surface === 'checklist_item' || surface === 'recurrence';
+}
+
+function useCategoryGroups(
+  categoryTags: CategoryTag[],
+): { area: Area | null; tags: CategoryTag[] }[] {
+  const { areas } = useAreas();
+  const knownIds = new Set(areas.map((area) => area.id));
+
+  return [null, ...areas]
+    .map((area) => ({
+      area,
+      tags: categoryTags.filter((tag) =>
+        area ? tag.areaId === area.id : !knownIds.has(tag.areaId ?? ''),
+      ),
+    }))
+    .filter((group) => group.tags.length > 0);
+}
+
+function CategoryGroupHeading({ area }: { area: Area | null }) {
+  const labels = useAppContext().dictionary.areas;
+  const getName = useAreaName();
+
+  return (
+    <h4 className="flex min-w-0 items-center gap-2 px-1 text-sm font-semibold text-[#cbd5e0]">
+      {area ? <AreaIcon area={area} className="size-4 text-[#8fa0b3]" /> : null}
+      <span className="truncate">
+        {area ? getName(area) : labels.everyArea}
+      </span>
+    </h4>
+  );
+}
+
 export function CategoryManager({
   label,
   surface,
@@ -34,12 +75,17 @@ export function CategoryManager({
     (tag) => !tag.useOwnName,
   );
 
+  const { areaId } = useAreas();
+  const groups = useCategoryGroups(categoryTags);
+  const hasHeadings = groups.some((group) => group.area !== null);
+
   async function addCategory() {
     if (!scope) {
       return;
     }
 
     await createCategoryTag({
+      areaId: isAreaSurface(surface) ? areaId : null,
       scope,
       surface,
       name: dictionary.dayEditor.newCategory,
@@ -67,16 +113,21 @@ export function CategoryManager({
         </button>
       </div>
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {categoryTags.map((tag, index) => (
-          <CategoryManagerRow
-            key={tag.id}
-            isFirst={index === 0}
-            isLast={index === categoryTags.length - 1}
-            tag={tag}
-          />
-        ))}
-      </div>
+      {groups.map(({ area, tags }) => (
+        <div key={area?.id ?? 'all'} className="mt-3 grid gap-2">
+          {hasHeadings ? <CategoryGroupHeading area={area} /> : null}
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {tags.map((tag, index) => (
+              <CategoryManagerRow
+                key={tag.id}
+                isFirst={index === 0}
+                isLast={index === tags.length - 1}
+                tag={tag}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
@@ -238,65 +289,87 @@ function CategoryManagerRow({
         onKeyDown={handleKeyDown}
       />
 
-      <div className="flex items-center justify-end gap-0.5">
-        <IconButton
-          aria-label={dictionary.dayEditor.moveCategoryUp}
-          size="compact"
-          className="rounded-full text-[#aebac8] hover:bg-white/[0.08] hover:text-[#fff9f2] focus-visible:outline-[#f0c38e]"
-          disabled={isFirst}
-          onClick={() => {
-            if (scope) {
-              void (async () => {
-                await reorderCategoryTag({
-                  scope,
-                  categoryTagId: tag.id,
-                  direction: 'up',
-                });
-              })();
-            }
-          }}
-        >
-          <ArrowUp aria-hidden="true" className="size-4" />
-        </IconButton>
+      <CategoryRowActions isFirst={isFirst} isLast={isLast} tag={tag} />
+    </div>
+  );
+}
 
-        <IconButton
-          aria-label={dictionary.dayEditor.moveCategoryDown}
-          size="compact"
-          className="rounded-full text-[#aebac8] hover:bg-white/[0.08] hover:text-[#fff9f2] focus-visible:outline-[#f0c38e]"
-          disabled={isLast}
-          onClick={() => {
-            if (scope) {
-              void (async () => {
-                await reorderCategoryTag({
-                  scope,
-                  categoryTagId: tag.id,
-                  direction: 'down',
-                });
-              })();
-            }
-          }}
-        >
-          <ArrowDown aria-hidden="true" className="size-4" />
-        </IconButton>
+function CategoryAreaMark({ tag }: { tag: CategoryTag }) {
+  const { dictionary, scope } = useAppContext();
+  const labels = dictionary.areas;
 
-        <IconButton
-          aria-label={dictionary.dayEditor.deleteCategory}
-          size="compact"
-          className="rounded-full text-[#aebac8] hover:bg-rose-400/[0.12] hover:text-rose-100 focus-visible:outline-[#f0c38e]"
-          onClick={() => {
-            if (scope) {
-              void (async () => {
-                await softDeleteCategoryTag({
-                  scope,
-                  categoryTagId: tag.id,
-                });
-              })();
-            }
-          }}
-        >
-          <Trash2 aria-hidden="true" className="size-4" />
-        </IconButton>
-      </div>
+  if (!scope || !isAreaSurface(tag.surface)) {
+    return null;
+  }
+
+  return (
+    <AreaPickMenu
+      areaId={tag.areaId ?? null}
+      emptyLabel={labels.everyArea}
+      label={labels.categoryArea.replace('{name}', tag.name)}
+      variant="mark"
+      onSelect={(areaId) =>
+        void assignCategoryTagArea({
+          areaId,
+          categoryTagId: tag.id,
+          scope,
+        }).catch(() => toast.error(labels.saveFailed))
+      }
+    />
+  );
+}
+
+function CategoryRowActions({
+  isFirst,
+  isLast,
+  tag,
+}: {
+  isFirst: boolean;
+  isLast: boolean;
+  tag: CategoryTag;
+}) {
+  const { dictionary, scope } = useAppContext();
+  const quietClassName =
+    'rounded-full text-[#aebac8] hover:bg-white/[0.08] hover:text-[#fff9f2] focus-visible:outline-[#f0c38e]';
+
+  if (!scope) {
+    return null;
+  }
+
+  const move = (direction: 'down' | 'up') =>
+    void reorderCategoryTag({ scope, categoryTagId: tag.id, direction });
+
+  return (
+    <div className="flex items-center justify-end gap-0.5">
+      <CategoryAreaMark tag={tag} />
+      <IconButton
+        aria-label={dictionary.dayEditor.moveCategoryUp}
+        size="compact"
+        className={quietClassName}
+        disabled={isFirst}
+        onClick={() => move('up')}
+      >
+        <ArrowUp aria-hidden="true" className="size-4" />
+      </IconButton>
+      <IconButton
+        aria-label={dictionary.dayEditor.moveCategoryDown}
+        size="compact"
+        className={quietClassName}
+        disabled={isLast}
+        onClick={() => move('down')}
+      >
+        <ArrowDown aria-hidden="true" className="size-4" />
+      </IconButton>
+      <IconButton
+        aria-label={dictionary.dayEditor.deleteCategory}
+        size="compact"
+        className="rounded-full text-[#aebac8] hover:bg-rose-400/[0.12] hover:text-rose-100 focus-visible:outline-[#f0c38e]"
+        onClick={() =>
+          void softDeleteCategoryTag({ scope, categoryTagId: tag.id })
+        }
+      >
+        <Trash2 aria-hidden="true" className="size-4" />
+      </IconButton>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useMemo } from 'react';
+import { useId, useMemo, type ComponentProps } from 'react';
 import { TaskTreeCategoryTabs } from '@/components/app';
 import { taskListSurfaceClassName } from '@/components/ui';
 import {
   computeRecurrencePerformance,
+  getLatestPlan,
   sortRecurrencePerformance,
   summarizeRecurrencePerformance,
   type LocalDateString,
@@ -14,6 +15,7 @@ import {
 } from '@/lib/domain';
 import { toLocalDateKey } from '@/lib/time';
 import { useAppContext } from '@/providers';
+import { FlexiblePerformanceList } from './flexible-performance';
 import {
   RecurrenceIdentity,
   RecurringRowSurface,
@@ -179,6 +181,22 @@ function PerformanceList({
   );
 }
 
+function FixedPerformance(props: ComponentProps<typeof PerformanceList>) {
+  const labels = useAppContext().dictionary.recurring;
+
+  return (
+    <>
+      <PerformanceSummary
+        name={labels.rateTitle}
+        totals={summarizeRecurrencePerformance(
+          props.entries.map((entry) => entry.performance),
+        )}
+      />
+      <PerformanceList {...props} />
+    </>
+  );
+}
+
 export function RecurringPerformanceView({
   filters,
   recurrences,
@@ -193,7 +211,6 @@ export function RecurringPerformanceView({
   onOpen: (recurrenceId: string) => void;
 }) {
   const { dictionary } = useAppContext();
-  const labels = dictionary.recurring;
   const categories = useRecurrenceCategoryFilter(
     recurrences,
     filters.categoryTabId,
@@ -203,7 +220,13 @@ export function RecurringPerformanceView({
     recurrences: categories.visible,
     responsesByRecurrence,
     today,
-  });
+  }).filter(
+    ({ performance, recurrence }) =>
+      performance.days.length > 0 || !getLatestPlan(recurrence.schedule),
+  );
+  const flexible = categories.visible.filter(
+    (recurrence) => getLatestPlan(recurrence.schedule) !== null,
+  );
   const hasOccurrences = entries.some(
     (entry) => entry.performance.days.length > 0,
   );
@@ -225,22 +248,26 @@ export function RecurringPerformanceView({
         ) : null}
       </div>
       {filters.range && hasOccurrences ? (
-        <>
-          <PerformanceSummary
-            name={labels.rateTitle}
-            totals={summarizeRecurrencePerformance(
-              entries.map((entry) => entry.performance),
-            )}
-          />
-          <PerformanceList
-            categoryTagMap={categories.categoryTagMap}
-            entries={entries}
-            filters={filters}
-            onOpen={onOpen}
-          />
-        </>
-      ) : filters.range ? (
-        <p className={performanceMessageClassName}>{labels.performanceEmpty}</p>
+        <FixedPerformance
+          categoryTagMap={categories.categoryTagMap}
+          entries={entries}
+          filters={filters}
+          onOpen={onOpen}
+        />
+      ) : filters.range && flexible.length === 0 ? (
+        <p className={performanceMessageClassName}>
+          {dictionary.recurring.performanceEmpty}
+        </p>
+      ) : null}
+      {filters.range && flexible.length > 0 ? (
+        <FlexiblePerformanceList
+          categoryTagMap={categories.categoryTagMap}
+          range={filters.range}
+          recurrences={flexible}
+          responsesByRecurrence={responsesByRecurrence}
+          today={today}
+          onOpen={onOpen}
+        />
       ) : null}
     </div>
   );

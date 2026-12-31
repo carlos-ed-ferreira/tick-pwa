@@ -51,7 +51,7 @@ describe('DayDetail categories action', () => {
   });
 
   beforeEach(() => {
-    useDayEntryMock.mockReturnValue({ id: 'entry-1' });
+    useDayEntryMock.mockReturnValue({ id: 'entry-1', date: '2026-05-21' });
   });
 
   it('opens the task category manager next to the transfer action', () => {

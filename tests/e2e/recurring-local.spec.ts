@@ -620,8 +620,10 @@ test('keeps the day header inside the list container', async ({
 });
 
 test('starts the content at the same distance as the goals', async ({
+  isMobile,
   page,
 }) => {
+  test.skip(!isMobile, 'the desktop composition follows my day');
   await enterLocalMode(page);
   await page.getByRole('link', { name: labels.goalsLink }).click();
   await page.waitForURL('**/goals');
@@ -642,4 +644,32 @@ test('starts the content at the same distance as the goals', async ({
     .boundingBox();
 
   expect(recurringTabs!.y).toBe(goalsTabs!.y);
+});
+
+test('keeps the view and area controls where my day shows them', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile, 'the view switch belongs to the desktop composition');
+  await enterLocalMode(page);
+
+  const readPositions = async (viewName: RegExp) => {
+    const view = await page
+      .getByRole('group', { name: viewName })
+      .boundingBox();
+    const area = await page
+      .getByRole('group', { name: /^(area|área)$/i })
+      .boundingBox();
+
+    return { area, viewY: view!.y };
+  };
+  const myDay = await readPositions(/^(my day view|visualização de meu dia)$/i);
+
+  await page.getByRole('link', { name: labels.recurringLink }).click();
+  await page.waitForURL('**/recurring');
+  await createDailyActivity(page, 'Stretch');
+
+  expect(
+    await readPositions(/^(recurring view|visualização de recorrentes)$/i),
+  ).toEqual(myDay);
 });

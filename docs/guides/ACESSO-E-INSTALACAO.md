@@ -1,6 +1,6 @@
 # Acesso e instalação
 
-[Apresentação do Tick](../../README.md) · [Tarefas do dia](TAREFAS-DO-DIA.md)
+[Apresentação do Tick](../../README.md) · [Meu dia](TAREFAS-DO-DIA.md)
 
 ## Começar sem conta
 

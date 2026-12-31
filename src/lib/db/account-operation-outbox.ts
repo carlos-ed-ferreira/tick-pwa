@@ -21,6 +21,7 @@ import {
   accountEntityTypes,
   createOperationId,
   getAccountEntityTable,
+  getAccountEntityTables,
   type PersistedAccountEntity,
 } from './account-entity-tables';
 import {
@@ -263,17 +264,7 @@ async function markOperationSyncing(
 ): Promise<AccountOperationOutboxItem | null> {
   return db.transaction(
     'rw',
-    [
-      db.syncOutbox,
-      db.categoryTags,
-      db.dailyEntries,
-      db.checklistItems,
-      db.goalGroups,
-      db.goals,
-      db.goalSteps,
-      db.recurrences,
-      db.recurrenceResponses,
-    ],
+    [db.syncOutbox, ...getAccountEntityTables()],
     async () => {
       const current = await db.syncOutbox.get(item.id);
 
@@ -342,17 +333,7 @@ async function markOperationFailed(
 
   await db.transaction(
     'rw',
-    [
-      db.syncOutbox,
-      db.categoryTags,
-      db.dailyEntries,
-      db.checklistItems,
-      db.goalGroups,
-      db.goals,
-      db.goalSteps,
-      db.recurrences,
-      db.recurrenceResponses,
-    ],
+    [db.syncOutbox, ...getAccountEntityTables()],
     async () => {
       const current = await db.syncOutbox.get(item.id);
 
@@ -386,17 +367,7 @@ async function returnOperationToPending(
 ): Promise<void> {
   await db.transaction(
     'rw',
-    [
-      db.syncOutbox,
-      db.categoryTags,
-      db.dailyEntries,
-      db.checklistItems,
-      db.goalGroups,
-      db.goals,
-      db.goalSteps,
-      db.recurrences,
-      db.recurrenceResponses,
-    ],
+    [db.syncOutbox, ...getAccountEntityTables()],
     async () => {
       const current = await db.syncOutbox.get(item.id);
 
@@ -514,17 +485,7 @@ async function completeOperation(
 
   await db.transaction(
     'rw',
-    [
-      db.syncOutbox,
-      db.categoryTags,
-      db.dailyEntries,
-      db.checklistItems,
-      db.goalGroups,
-      db.goals,
-      db.goalSteps,
-      db.recurrences,
-      db.recurrenceResponses,
-    ],
+    [db.syncOutbox, ...getAccountEntityTables()],
     async () => {
       const futureItems = (
         await db.syncOutbox.where('scopeId').equals(item.scopeId).toArray()

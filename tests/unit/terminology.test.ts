@@ -5,7 +5,7 @@ import { ptBRDictionary } from '@/lib/i18n/dictionaries/pt-BR';
 
 describe('product terminology', () => {
   it('uses tasks and subtasks throughout the daily task UI', () => {
-    expect(ptBRDictionary.navigation.calendar).toBe('Tarefas do dia');
+    expect(ptBRDictionary.navigation.calendar).toBe('Meu dia');
     expect(ptBRDictionary.navigation.recurring).toBe('Recorrentes');
     expect(ptBRDictionary.recurring.childrenTitle).toBe('Subtarefas');
     expect(ptBRDictionary.recurring.doneCountOne).toBe('1 feita');
@@ -26,7 +26,7 @@ describe('product terminology', () => {
       'Preferências das tarefas',
     );
 
-    expect(enDictionary.navigation.calendar).toBe('Daily Tasks');
+    expect(enDictionary.navigation.calendar).toBe('My day');
     expect(enDictionary.calendar.editCategories).toBe('Edit task categories');
     expect(enDictionary.actions.back).toBe('Back');
     expect(enDictionary.dayEditor.title).toBe('Daily tasks');

@@ -22,22 +22,23 @@ export function useDayEntry({
     void openOrCreateDailyEntry({ scope, date, timezone });
   }, [date, scope, timezone]);
 
-  return (
-    useLiveQuery(
-      async () => {
-        if (!scope || !date) {
-          return null;
-        }
+  const currentEntry = useLiveQuery(
+    async () => {
+      if (!scope || !date) {
+        return null;
+      }
 
-        const entry = await db.dailyEntries
-          .where('[scopeId+date]')
-          .equals([scope.id, date])
-          .first();
+      const entry = await db.dailyEntries
+        .where('[scopeId+date]')
+        .equals([scope.id, date])
+        .first();
 
-        return entry && entry.deletedAt === null ? entry : null;
-      },
-      [scope?.id, date],
-      null,
-    ) ?? null
+      return entry && entry.deletedAt === null ? entry : null;
+    },
+    [scope?.id, date],
+    null,
   );
+  return currentEntry?.date === date && currentEntry.scopeId === scope?.id
+    ? currentEntry
+    : null;
 }

@@ -78,6 +78,16 @@ com a máquina sob carga, e passou nas repetições.
       instabilidade do teste de corrida entre push forçado, drenagem e refresh
       canônico, relacionando com LF-04.
 
+### LF-07 — Evitar recarga automática ao reconectar
+
+**P2 · confirmado no código.** Origem: ensaio de conta de Meu dia. O Serwist usa
+`reloadOnOnline` ativo por padrão e recarrega a página quando a rede volta. Os
+dados já confirmados ficam no IndexedDB, mas um texto em digitação ou um
+formulário aberto pode se perder.
+
+- [ ] Avaliar `reloadOnOnline: false` em `next.config.ts` e comprovar que a
+      sincronização é retomada sem recarga, com edição em andamento.
+
 ### LF-05 — Completar os ensaios integrados de conta sem rede
 
 **P2 · validação complementar.** O Chromium com API real isolada cobre
@@ -92,6 +102,22 @@ sessões da mesma conta. Permanecem os cenários abaixo.
 - [ ] Cobrir sessão expirada e grant local expirado: hoje a reabertura offline
       exige sessão disponível e grant positivo da mesma conta com até 24 horas.
       Avaliar qualquer mudança desse contrato sem enfraquecer autorização remota.
+
+## Meu dia, áreas e rotinas flexíveis
+
+### DAY-02 — Publicar áreas e rotinas flexíveis em ordem segura
+
+**P1 · rollout.** A migration
+`20261231184913_add_areas_and_flexible_routines.sql` é aditiva e não foi aplicada
+em produção. Uma PWA antiga aberta em outro dispositivo não entende regras
+`flexible`.
+
+- [ ] Aplicar a migration antes do cliente pelo fluxo de publicação.
+- [ ] Atualizar o aplicativo em todos os dispositivos da conta antes de criar a
+      primeira rotina flexível.
+- [ ] Conferir na conta de produção que áreas, ajustes e registros convergem
+      entre dispositivos. O ensaio isolado `make test-account-browser` cobre esse
+      fluxo.
 
 ## Publicação e recuperação
 

@@ -10,9 +10,11 @@ Tick é um aplicativo de produtividade para computador e celular, instalável pe
 
 ## Funcionalidades
 
-- Tarefas e subtarefas organizadas por dia, horário e categoria.
+- Meu dia, com tarefas, subtarefas e rotinas da data, e calendário mensal com prévia de cada dia.
+- Áreas para separar vida pessoal, trabalho e estudos na mesma conta.
 - Metas divididas em etapas e reunidas em grupos.
 - Atividades recorrentes com frequências, quantidades, desempenho e histórico.
+- Rotinas flexíveis com meta semanal e opções de atividade, ajustáveis só em um dia.
 - Categorias, preferências de visualização e marcação de progresso.
 - Modo local gratuito, sem conta e sem limites de tempo ou quantidade impostos pelo produto.
 - Instalação como aplicativo e uso offline conforme os recursos disponíveis no dispositivo.
@@ -20,7 +22,7 @@ Tick é um aplicativo de produtividade para computador e celular, instalável pe
 
 ## Veja o aplicativo
 
-### Calendário e tarefas do dia
+### Meu dia e calendário
 
 Navegue pelo mês, organize o dia e acompanhe tarefas com subtarefas, horários e categorias. No celular, a agenda combina a semana e o dia selecionado.
 
@@ -74,11 +76,12 @@ Consulte [Acesso e instalação](docs/guides/ACESSO-E-INSTALACAO.md) para entend
 | Preciso de…                                      | Leia                                                                                                                                            |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Começar, instalar e entender onde ficam os dados | [Acesso e instalação](docs/guides/ACESSO-E-INSTALACAO.md)                                                                                       |
-| Organizar o calendário e o dia                   | [Tarefas do dia](docs/guides/TAREFAS-DO-DIA.md)                                                                                                 |
+| Organizar o calendário e o dia                   | [Meu dia](docs/guides/TAREFAS-DO-DIA.md)                                                                                                        |
 | Acompanhar projetos e resultados                 | [Metas e etapas](docs/guides/METAS.md)                                                                                                          |
 | Registrar atividades que se repetem              | [Atividades recorrentes](docs/guides/RECORRENTES.md)                                                                                            |
 | Configurar categorias, ações e visualização      | [Categorias e preferências](docs/guides/CATEGORIAS-E-PREFERENCIAS.md)                                                                           |
 | Inserir tarefas por JSON                         | [Importação de tarefas](docs/guides/IMPORTACAO-DE-TAREFAS.md)                                                                                   |
+| Criar rotinas por JSON                           | [Importação de rotinas](docs/guides/IMPORTACAO-DE-ROTINAS.md)                                                                                   |
 | Executar e desenvolver o projeto                 | [Desenvolvimento](docs/development/DESENVOLVIMENTO.md)                                                                                          |
 | Trabalhar com agentes                            | [AGENTS.md](AGENTS.md)                                                                                                                          |
 | Revisar mudanças e conferir gates                | [REVIEW.md](REVIEW.md)                                                                                                                          |

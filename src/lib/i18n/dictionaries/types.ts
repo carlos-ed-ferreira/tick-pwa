@@ -1,3 +1,5 @@
+import type { PlanningDictionary } from './planning-types';
+
 export interface TreeEditorDictionary {
   title: string;
   addItem: string;
@@ -66,7 +68,7 @@ export interface TreeEditorDictionary {
   settingEnabled: string;
 }
 
-export interface Dictionary {
+export interface Dictionary extends PlanningDictionary {
   app: {
     name: string;
     localFirst: string;
@@ -165,6 +167,7 @@ export interface Dictionary {
     importDescription: string;
     importDialogTitle: string;
     importEmptyPayload: string;
+    importInvalidArea: string;
     importInvalidCategory: string;
     importInvalidChildren: string;
     importInvalidColor: string;

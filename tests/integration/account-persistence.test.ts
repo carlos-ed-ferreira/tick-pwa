@@ -200,6 +200,24 @@ function createRemoteEntityRows(
   count: number,
 ): Record<RemoteEntityTable, unknown[]> {
   return {
+    areas: Array.from({ length: count }, (_, index) => ({
+      ...createRemoteBaseRow(scope, 'remote-area', index),
+      builtin_key: null,
+      name: `Area ${index}`,
+      icon: 'briefcase',
+      position: `position-${index}`,
+      enabled: true,
+    })),
+    recurrence_adjustments: Array.from({ length: count }, (_, index) => ({
+      ...createRemoteBaseRow(scope, 'remote-recurrence-adjustment', index),
+      recurrence_id: 'remote-recurrence',
+      planned_date: '2026-05-21',
+      moved_to: null,
+      alternative_id: null,
+      timing: null,
+      skipped: true,
+      extra: false,
+    })),
     category_tags: Array.from({ length: count }, (_, index) => ({
       ...createRemoteBaseRow(scope, 'remote-tag', index),
       name: `TAG ${index}`,
@@ -1529,6 +1547,7 @@ describe('account persistence boundaries', () => {
 
     expect(result).toMatchObject({
       tables: {
+        areas: { pages: 2, rows: 1001 },
         category_tags: { pages: 2, rows: 1001 },
         daily_entries: { pages: 2, rows: 1001 },
         checklist_items: { pages: 2, rows: 1001 },
@@ -1536,10 +1555,11 @@ describe('account persistence boundaries', () => {
         goals: { pages: 2, rows: 1001 },
         goal_steps: { pages: 2, rows: 1001 },
         recurrences: { pages: 2, rows: 1001 },
+        recurrence_adjustments: { pages: 2, rows: 1001 },
         recurrence_responses: { pages: 2, rows: 1001 },
       },
-      totalPages: 16,
-      totalRows: 8008,
+      totalPages: 20,
+      totalRows: 10010,
     });
   }, 15000);
 

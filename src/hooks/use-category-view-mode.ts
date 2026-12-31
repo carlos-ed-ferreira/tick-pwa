@@ -2,11 +2,12 @@
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback } from 'react';
+import { getAreaPreference } from '@/lib/db/area-preferences';
+import { setScopedPreference } from '@/lib/db/scoped-preferences';
 import {
-  getScopedPreference,
-  setScopedPreference,
-} from '@/lib/db/scoped-preferences';
-import { getCategoryViewModePreferenceKey } from '@/lib/supabase/account-preferences';
+  getAreaPreferenceKey,
+  getCategoryViewModePreferenceKey,
+} from '@/lib/supabase/account-preferences';
 import { useAppContext } from '@/providers';
 
 export type CategoryViewMode = 'list' | 'tabs';
@@ -17,15 +18,21 @@ export function isCategoryViewMode(value: unknown): value is CategoryViewMode {
   return value === 'list' || value === 'tabs';
 }
 
-export function useCategoryViewMode(surface: 'checklist_item' | 'goal_step') {
+export function useCategoryViewMode(
+  surface: 'checklist_item' | 'goal_step',
+  areaId: string | null = null,
+) {
   const { scope } = useAppContext();
-  const preferenceKey = getCategoryViewModePreferenceKey(surface);
+  const baseKey = getCategoryViewModePreferenceKey(surface);
+  const preferenceKey = areaId
+    ? getAreaPreferenceKey(baseKey, areaId)
+    : baseKey;
   const storedViewMode = useLiveQuery(
     () =>
       scope
-        ? getScopedPreference<CategoryViewMode>(preferenceKey, scope)
+        ? getAreaPreference<CategoryViewMode>(baseKey, areaId, scope)
         : Promise.resolve(null),
-    [preferenceKey, scope?.id],
+    [baseKey, areaId, scope?.id],
     null,
   );
   const viewMode = isCategoryViewMode(storedViewMode)

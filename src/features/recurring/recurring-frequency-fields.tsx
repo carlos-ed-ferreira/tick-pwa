@@ -20,14 +20,14 @@ const optionActiveClassName =
   'bg-[#f0c38e] text-[#253241] shadow-[0_12px_24px_rgba(240,195,142,0.16)]';
 const optionIdleClassName =
   'bg-white/8 text-[#aebac8] enabled:hover:bg-[#f0c38e]/14 enabled:hover:text-[#fff9f2]';
-const groupLabelClassName =
+export const groupLabelClassName =
   'px-1 text-[0.68rem] font-semibold uppercase leading-4 tracking-[0.24em] text-[#fff9f2]/90';
 
-function optionClassName(isActive: boolean): string {
+export function optionClassName(isActive: boolean): string {
   return `${optionBaseClassName} ${isActive ? optionActiveClassName : optionIdleClassName}`;
 }
 
-function RadioOptions<T extends string | number>({
+export function RadioOptions<T extends string | number>({
   disabled,
   label,
   options,
@@ -63,7 +63,7 @@ function RadioOptions<T extends string | number>({
   );
 }
 
-function FieldGroup({
+export function FieldGroup({
   children,
   label,
 }: {
@@ -78,7 +78,7 @@ function FieldGroup({
   );
 }
 
-function ErrorMessage({ message }: { message: string | null }) {
+export function ErrorMessage({ message }: { message: string | null }) {
   return message ? (
     <p role="alert" className="px-1 text-xs text-rose-300">
       {message}

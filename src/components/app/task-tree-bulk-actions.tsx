@@ -1,6 +1,7 @@
 'use client';
 
 import { Star, Tag, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   CheckboxIndicator,
   filledCompactPillControlClassName,
@@ -36,8 +37,40 @@ function bulkAriaLabel(label: string, selectedLabel: string) {
   return `${label} · ${selectedLabel}`;
 }
 
+function BulkBoldButton({
+  allBold,
+  className,
+  labels,
+  onToggle,
+}: {
+  allBold: boolean;
+  className: string;
+  labels: TaskTreeBulkActionLabels;
+  onToggle: () => Promise<void> | void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={bulkAriaLabel(labels.bold, labels.selected)}
+      className={className}
+      onClick={() => void onToggle()}
+    >
+      <span
+        aria-hidden="true"
+        className={`text-sm leading-none ${
+          allBold ? 'font-bold' : 'font-normal'
+        }`}
+      >
+        B
+      </span>
+      <span>{labels.bold}</span>
+    </button>
+  );
+}
+
 export function TaskTreeBulkActions({
   actionPreferences = defaultTaskTreeRowActionPreferences,
+  areaAction,
   allBold,
   allPriority,
   completionSettings = defaultTaskCompletionSettings,
@@ -51,6 +84,7 @@ export function TaskTreeBulkActions({
   onTogglePriority,
 }: {
   actionPreferences?: TaskTreeRowActionPreferences;
+  areaAction?: ReactNode;
   allBold: boolean;
   allPriority: boolean;
   completionSettings?: TaskCompletionSettings;
@@ -77,6 +111,7 @@ export function TaskTreeBulkActions({
         {labels.selected}
       </span>
 
+      {areaAction}
       <button
         type="button"
         aria-label={bulkAriaLabel(labels.mark, labels.selected)}
@@ -114,22 +149,12 @@ export function TaskTreeBulkActions({
       ) : null}
 
       {isTaskTreeBulkActionVisible(actionPreferences, 'bold') ? (
-        <button
-          type="button"
-          aria-label={bulkAriaLabel(labels.bold, labels.selected)}
+        <BulkBoldButton
+          allBold={allBold}
           className={buttonClassName}
-          onClick={() => void onToggleBold()}
-        >
-          <span
-            aria-hidden="true"
-            className={`text-sm leading-none ${
-              allBold ? 'font-bold' : 'font-normal'
-            }`}
-          >
-            B
-          </span>
-          <span>{labels.bold}</span>
-        </button>
+          labels={labels}
+          onToggle={onToggleBold}
+        />
       ) : null}
 
       {isTaskTreeBulkActionVisible(actionPreferences, 'category') ? (

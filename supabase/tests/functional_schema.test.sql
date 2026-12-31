@@ -73,6 +73,7 @@ select ok(
     select count(*) from pg_tables
     where schemaname = 'public'
       and tablename in (
+        'areas',
         'category_tags',
         'user_preferences',
         'daily_entries',
@@ -81,10 +82,11 @@ select ok(
         'goals',
         'goal_steps',
         'recurrences',
+        'recurrence_adjustments',
         'recurrence_responses'
       )
       and rowsecurity
-  ) = 9,
+  ) = 11,
   'all functional tables have RLS enabled'
 );
 

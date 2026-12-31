@@ -19,13 +19,12 @@ async function addTask(page: Page, title: string) {
   await firstChecklistInput(page).press('Enter');
 }
 
-async function resumeAndConfirmMutation(
-  context: BrowserContext,
+function waitForMutation(
   page: Page,
   entityType: string,
-  expected: Record<string, string>,
+  expected: Record<string, string> = {},
 ) {
-  const acknowledged = page.waitForResponse((response) => {
+  return page.waitForResponse((response) => {
     const request = response.request();
     if (
       !response.url().endsWith('/rpc/apply_account_operation_batch') ||
@@ -47,6 +46,15 @@ async function resumeAndConfirmMutation(
         ),
     );
   });
+}
+
+async function resumeAndConfirmMutation(
+  context: BrowserContext,
+  page: Page,
+  entityType: string,
+  expected: Record<string, string>,
+) {
+  const acknowledged = waitForMutation(page, entityType, expected);
   await context.setOffline(false);
   await acknowledged;
   await expect
@@ -75,7 +83,9 @@ async function resumeAndConfirmMutation(
       ),
     )
     .toBe(0);
-  await expect(page.getByRole('status')).toHaveText('Synced');
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Synced$/ }),
+  ).toBeVisible();
 }
 
 test('persists a pending account edit through full browser closure and offline reopening with a real API', async ({
@@ -258,6 +268,117 @@ test('converges the same recurring answer given offline by two sessions', async 
         page.getByRole('button', { name: doneName, exact: true }),
       ).toHaveAttribute('aria-pressed', 'false');
     }
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+test('converges areas and an adjusted flexible routine between two sessions', async ({
+  browser,
+}) => {
+  const first = await browser.newContext({ locale: 'en-US' });
+  const second = await browser.newContext({ locale: 'en-US' });
+  const suffix = Date.now();
+  const areaName = `Volunteering ${suffix}`;
+  const routineName = `Workout ${suffix}`;
+  const taskName = `Plan event ${suffix}`;
+  const myDay = 'http://127.0.0.1:3102/calendar?view=day';
+  const area = (page: Page) =>
+    page
+      .getByRole('group', { exact: true, name: 'Area' })
+      .getByRole('button', { exact: true, name: areaName });
+  const synced = (page: Page) =>
+    page.getByRole('status').filter({ hasText: /^Synced$/ });
+  const routine = (page: Page) =>
+    page
+      .getByTestId('day-aside')
+      .getByRole('group', { exact: true, name: routineName });
+
+  try {
+    const left = await first.newPage();
+    const right = await second.newPage();
+
+    await signIn(left, '2026-11-06');
+    await left.goto(myDay);
+    await left.getByRole('button', { name: 'Set up areas' }).click();
+    await left.getByRole('textbox', { name: 'New area' }).fill(areaName);
+    await left.getByRole('button', { name: 'Add area' }).click();
+    await expect(
+      left.getByRole('textbox', { name: `Name of area ${areaName}` }),
+    ).toBeVisible();
+    await left.keyboard.press('Escape');
+    await area(left).click();
+    const taskSaved = waitForMutation(left, 'checklistItem', {
+      text: taskName,
+    });
+
+    await addTask(left, taskName);
+    await taskSaved;
+
+    await left.goto('http://127.0.0.1:3102/recurring?view=activities');
+    await left.getByRole('button', { name: 'Import plan' }).click();
+    const dialog = left.getByRole('dialog');
+
+    await dialog.getByRole('textbox', { name: 'Plan JSON' }).fill(
+      JSON.stringify({
+        area: areaName,
+        routines: [
+          {
+            alternatives: [{ name: 'Run' }, { name: 'Walk' }],
+            name: routineName,
+            timesPerWeek: 7,
+          },
+        ],
+        type: 'tick.routine-plan',
+        version: 1,
+      }),
+    );
+    const routineSaved = waitForMutation(left, 'recurrence', {
+      text: routineName,
+    });
+
+    await dialog.getByRole('button', { name: 'Import plan' }).click();
+    await expect(dialog).toHaveCount(0);
+    await routineSaved;
+    await expect(synced(left)).toBeVisible();
+
+    await signIn(right, '2026-11-06');
+    await right.goto(myDay);
+    await area(right).click();
+    await expect(firstChecklistInput(right)).toHaveValue(taskName);
+    await expect(routine(right)).toContainText('Run');
+
+    await left.goto(myDay);
+    await expect(routine(left)).toContainText('Run');
+    await Promise.all([first.setOffline(true), second.setOffline(true)]);
+    await left
+      .getByRole('button', { name: `Swap activity: ${routineName}` })
+      .click();
+    await left.getByRole('menuitemradio', { name: /Walk/ }).click();
+    await expect(routine(left)).toContainText('Walk');
+    await resumeAndConfirmMutation(first, left, 'recurrenceAdjustment', {});
+
+    const reopened = right.waitForEvent('load');
+
+    await second.setOffline(false);
+    await reopened;
+    await expect(routine(right)).toContainText('Walk');
+    const recordSaved = waitForMutation(right, 'recurrenceResponse', {
+      status: 'done',
+    });
+
+    await routine(right)
+      .getByRole('button', { name: /^Complete/ })
+      .click();
+    await recordSaved;
+    await expect(synced(right)).toBeVisible();
+    await left.reload();
+    await expect(
+      routine(left).getByRole('button', { name: /^Undo record/ }),
+    ).toBeVisible();
+    await left.getByRole('button', { name: 'Next day' }).click();
+    await expect(routine(left)).toContainText('Run');
   } finally {
     await first.close();
     await second.close();
