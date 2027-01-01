@@ -102,15 +102,21 @@ Elas não devem receber `VERCEL_TOKEN`, senha do banco ou chave de backup.
 
 O endpoint `/api/mcp` usa as variáveis públicas `NEXT_PUBLIC_SUPABASE_URL` e
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` já cadastradas. Não exige novo secret, variável
-ou service role key. A ativação em produção está pendente em
+ou service role key. O OAuth Server e o registro
+dinâmico estão habilitados em produção; a validação com os clientes está em
 [MCP-01](../planning/PENDENCIAS.md#mcp-01--ativar-a-conexão-com-ia-em-produção).
 
-| Configuração no painel do Supabase Auth | Valor requerido                                     | Efeito da ausência                                                    |
-| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------- |
-| OAuth Server                            | Habilitado                                          | Nenhum assistente consegue iniciar a conexão                          |
-| Authorization Path                      | `/oauth/consent`, sobre a Site URL canônica com www | O pedido não abre a tela de consentimento                             |
-| Dynamic Client Registration             | Habilitado                                          | Claude e Codex precisam de clientes cadastrados manualmente           |
-| Redirect URLs                           | `https://www.tickapp.com.br/oauth/consent**`        | O login com Google durante a conexão volta ao início e perde o pedido |
+| Configuração no painel do Supabase Auth | Valor requerido                               | Efeito da ausência                                                      |
+| --------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------- |
+| OAuth Server                            | Habilitado                                    | Nenhum assistente consegue iniciar a conexão                            |
+| Authorization Path                      | `/oauth/consent`                              | O pedido não abre a tela de consentimento                               |
+| Dynamic Client Registration             | Habilitado                                    | Claude e Codex precisam de clientes cadastrados manualmente             |
+| Redirect URLs                           | `https://www.tickapp.com.br/oauth/consent**`  | O login com Google durante a conexão volta ao início e perde o pedido   |
+| Redirect URLs, origem do app            | `https://www.tickapp.com.br`, sem barra final | A tela de consentimento abre, mas o Supabase recusa a leitura do pedido |
+
+A Site URL cadastrada é `https://tickapp.com.br`, que redireciona para `www`
+preservando o pedido. Como o app roda em `www`, o Supabase só aceita a origem da
+tela de consentimento se ela constar nas Redirect URLs.
 
 O servidor OAuth do Supabase está em beta público e disponível no plano Free.
 Com registro dinâmico, qualquer aplicativo pode se registrar como cliente, mas só
