@@ -60,6 +60,11 @@ falha de segurança ou perda de dados.
 acrescenta cobertura, mutação, estrutura/arquitetura, auditoria, SAST/secrets,
 banco e E2E. Esses gates não dispensam revisão manual dos contratos.
 
+No CI, cada teste E2E reprovado é repetido uma única vez; localmente não há
+repetição. Teste aprovado só na segunda tentativa aparece como `flaky` na saída
+e nas anotações do run, sem reprovar o gate. Trate-o como defeito a investigar,
+no teste ou no aplicativo; não aumente o número de repetições para contorná-lo.
+
 Os baselines revisáveis estão em `docs/operations/baselines/`. Cobertura V8
 inclui `src`, exceto tipos Supabase e service worker; seus objetivos globais
 são 80% de linhas e 70% de branches. Enquanto abaixo deles, o piso medido não

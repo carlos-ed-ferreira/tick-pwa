@@ -373,6 +373,51 @@ describe('publishDevelopmentBranch', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
+  it('names the failed job when a required check fails', async () => {
+    const execute = vi.fn(async (command, args) => {
+      if (args[0] === 'branch') return 'dev';
+      if (args[1] === 'list') return 'https://github.com/example/tick/pull/5';
+      if (args[1] === 'checks') {
+        if (args.includes('--watch')) throw new Error('Command failed');
+        return JSON.stringify([
+          {
+            bucket: 'fail',
+            link: 'https://github.com/example/tick/actions/runs/77/job/9',
+            name: 'Check end-to-end',
+          },
+          { bucket: 'pending', link: '', name: 'Check app' },
+        ]);
+      }
+      if (args[0] === 'run')
+        return JSON.stringify({
+          jobs: [
+            {
+              conclusion: 'failure',
+              name: 'Check end-to-end',
+              steps: [{ conclusion: 'failure', name: 'Run local tests' }],
+            },
+          ],
+        });
+      return '';
+    });
+
+    await expect(
+      publishDevelopmentBranch({
+        verifyCredentials: vi.fn(),
+        execute,
+        wait: vi.fn(),
+        write: vi.fn(),
+        release: vi.fn(),
+      }),
+    ).rejects.toThrow(
+      /Check end-to-end: Run local tests.*make actions-rerun-failed run=77/su,
+    );
+    expect(execute).not.toHaveBeenCalledWith(
+      'gh',
+      expect.arrayContaining(['merge']),
+    );
+  });
+
   it('ignores future pull request notifications and marks the existing thread as done', async () => {
     const execute = createExecutor([
       'dev\n',

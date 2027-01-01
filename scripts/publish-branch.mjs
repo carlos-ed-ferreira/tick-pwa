@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { describeFailedJobs } from './failed-jobs.mjs';
 import { publishApprovedCommit } from './publish-release.mjs';
 import { verifyProductionCredentials } from './verify-production-credentials.mjs';
 import path from 'node:path';
@@ -215,7 +216,7 @@ async function waitForRequiredChecks(pullRequest, execute, wait, write) {
       return;
     } catch (error) {
       if (!isMissingRequiredChecksError(error)) {
-        throw error;
+        throw await explainFailedChecks(pullRequest, execute, error);
       }
 
       if (attempt === 0) {
@@ -231,6 +232,38 @@ async function waitForRequiredChecks(pullRequest, execute, wait, write) {
   throw new Error(
     `O GitHub não registrou os checks obrigatórios dentro de uma hora. Consulte ${pullRequest}. Nenhum merge ou deploy foi solicitado.`,
   );
+}
+
+async function explainFailedChecks(pullRequest, execute, error) {
+  try {
+    const checks = JSON.parse(
+      await execute('gh', [
+        'pr',
+        'checks',
+        pullRequest,
+        '--required',
+        '--json',
+        'bucket,link,name',
+      ]),
+    );
+    const failed = checks.filter(({ bucket }) =>
+      ['cancel', 'fail'].includes(bucket),
+    );
+    const runId = failed
+      .map(({ link }) => link.match(/\/actions\/runs\/(\d+)/u)?.[1])
+      .find(Boolean);
+
+    if (!runId) {
+      return error;
+    }
+
+    return new Error(
+      `Check obrigatório reprovado: ${pullRequest}\n${await describeFailedJobs(runId, execute)}\nNenhum merge ou deploy foi solicitado. Se a causa for instabilidade, espere o run terminar, use make actions-rerun-failed run=${runId} e repita make publish.`,
+      { cause: error },
+    );
+  } catch {
+    return error;
+  }
 }
 
 function isMissingRequiredChecksError(error) {
@@ -269,11 +302,11 @@ async function waitForMergedPullRequest(pullRequest, execute, wait) {
   }
 }
 
-function delay(milliseconds) {
+export function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function executeCommand(command, args) {
+export async function executeCommand(command, args) {
   const { stdout, stderr } = await execFileAsync(command, args, {
     cwd: process.cwd(),
     encoding: 'utf8',

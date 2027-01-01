@@ -42,4 +42,30 @@ describe('end-to-end server policy', { timeout: 30_000 }, () => {
       reuseExistingServer: true,
     });
   });
+
+  it.each([
+    '../../playwright.config',
+    '../../playwright.account.config',
+    '../../playwright.account-real.config',
+  ])(
+    'repeats a failed test once in the CI and never locally: %s',
+    async (path) => {
+      vi.stubEnv('TICK_ISOLATED_ACCOUNT_TEST', '1');
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:56321');
+      process.env.CI = 'true';
+      vi.resetModules();
+      const ci = (await import(path)).default;
+
+      expect(ci.retries).toBe(1);
+      expect(JSON.stringify(ci.reporter)).toContain('github');
+
+      delete process.env.CI;
+      vi.resetModules();
+      const local = (await import(path)).default;
+
+      expect(local.retries).toBe(0);
+      expect(local.reporter).toBe('list');
+      vi.unstubAllEnvs();
+    },
+  );
 });

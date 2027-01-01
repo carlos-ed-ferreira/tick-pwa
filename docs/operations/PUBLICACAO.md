@@ -92,6 +92,11 @@ incluindo fila. Só confirma publicação depois de sucesso remoto, que exige
 migrations, `READY` e smoke aprovados. Não repete um disparo com resposta perdida
 ou run ainda não localizado.
 
+CI reprovado mostra o job e a etapa que falharam. Instabilidade no PR usa
+`make actions-rerun-failed run=<run-id>`, depois que o run terminar, e um novo
+`make publish`. Depois do merge, use `make publish-resume`, descrito em
+[falha e retomada](#falha-e-retomada). Defeito real exige correção na `dev`.
+
 Interromper antes de armar auto-merge deixa o PR aberto; depois de armado, o
 merge pode acontecer sem o processo local continuar executando. Se o terminal
 for fechado antes do disparo, o merge não publica. Depois do disparo, fechar o
@@ -125,8 +130,9 @@ make actions-run run=<run-id>
 make operations-issues
 ```
 
-Quando um E2E reprova no App CI, o job publica `playwright-artifacts`. Baixe-o
-para uma pasta vazia com
+O job de E2E publica `playwright-artifacts`, com os testes locais, e
+`playwright-account-artifacts`, com os de conta, inclusive quando um teste só
+passa na repetição. Baixe-os para uma pasta vazia com
 `make actions-artifact-download run=<run-id> name=playwright-artifacts dir=<pasta>`
 e leia o `error-context.md` do teste, com o passo e o estado da página no
 momento da falha, e o `trace.zip`, com a rede de cada contexto do navegador.
@@ -157,7 +163,13 @@ momento da falha, e o `trace.zip`, com a rede de cada contexto do navegador.
 - Timeout, erro de API, cancelamento ou falha no smoke reprovam o job. Inspecionar
   deployment, aliases e domínio antes de repetir. Um smoke falho pode ocorrer
   após a promoção; não há rollback automático.
-- Se o merge já ocorreu, não criar outro commit ou PR só para retomar. No
+- Se o merge já ocorreu e o App CI da `main` reprovou por instabilidade, usar
+  `make publish-resume`. O comando confere as credenciais, repete uma vez
+  somente os jobs reprovados, espera o CI e solicita a publicação da ponta atual
+  da `main`. Ele não cria commit nem PR, recusa o pedido quando há publicação em
+  andamento ou quando uma publicação do mesmo commit não foi concluída, e
+  apenas avisa quando o commit já está publicado.
+- Sem acesso ao comando, não criar outro commit ou PR só para retomar. No
   GitHub Actions, abrir `Supabase migrations` → `Run workflow`, escolher `main`,
   informar o SHA completo atual em `expected_sha` e um identificador novo e
   único em `request_id`. Essa ação é uma autorização explícita de publicação;
@@ -166,6 +178,10 @@ momento da falha, e o `trace.zip`, com a rede de cada contexto do navegador.
   está na fila ou executando e inspecionar migrations, deployment e aliases.
   Retomadas reutilizam deployment compatível encontrado e confirmam novamente
   seu estado e saúde. Reexecutar um run de SHA superado será recusado.
+- Os jobs de banco e E2E baixam antes as imagens do Supabase com
+  `make supabase-images`: tentam o GHCR e depois o registro público da Amazon,
+  em três rodadas, com esperas de 15 e 45 segundos. Falha nessa etapa é de
+  download, não de teste; aguarde e repita os jobs reprovados.
 - GitHub indisponível não interrompe a aplicação já servida pela Vercel, mas
   impede automações e avisos hospedados nele. Falhas da própria infraestrutura
   Vercel podem afetar a aplicação servida independentemente do pipeline.

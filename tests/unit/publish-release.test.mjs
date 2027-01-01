@@ -22,6 +22,7 @@ function setup(overrides = {}) {
       },
     ],
     releases: [run],
+    jobs: [],
     result: { status: 'completed', conclusion: 'success' },
     ...overrides,
   };
@@ -35,6 +36,7 @@ function setup(overrides = {}) {
       const runs = args.includes('app-ci.yml') ? state.ci : state.releases;
       return JSON.stringify(runs);
     }
+    if (args.includes('jobs')) return JSON.stringify({ jobs: state.jobs });
     return JSON.stringify(state.result);
   });
   const options = {
@@ -99,6 +101,52 @@ describe('explicit publication', () => {
       );
     },
   );
+
+  it('keeps the CI link when the failed jobs cannot be read', async () => {
+    const { options } = setup({
+      ci: [
+        {
+          status: 'completed',
+          conclusion: 'failure',
+          headSha: sha,
+          url: 'ci-url',
+        },
+      ],
+      jobs: undefined,
+    });
+
+    await expect(publishApprovedCommit(sha, options)).rejects.toThrow(
+      /App CI reprovado: ci-url.*make publish-resume/su,
+    );
+  });
+
+  it('names the failed job and step and how to resume', async () => {
+    const { options } = setup({
+      ci: [
+        {
+          status: 'completed',
+          conclusion: 'failure',
+          headSha: sha,
+          url: 'ci-url',
+        },
+      ],
+      jobs: [
+        { name: 'Check app', conclusion: 'success', steps: [] },
+        {
+          name: 'Check end-to-end',
+          conclusion: 'failure',
+          steps: [
+            { name: 'Checkout', conclusion: 'success' },
+            { name: 'Run local tests', conclusion: 'failure' },
+          ],
+        },
+      ],
+    });
+
+    await expect(publishApprovedCommit(sha, options)).rejects.toThrow(
+      /Check end-to-end: Run local tests.*make publish-resume/su,
+    );
+  });
 
   it.each([
     { ci: [] },

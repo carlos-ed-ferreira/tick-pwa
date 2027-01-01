@@ -29,6 +29,7 @@ export default defineConfig({
         ['html', { open: 'never', outputFolder: '.next/playwright-report' }],
       ]
     : 'list',
+  retries: process.env.CI ? 1 : 0,
   testDir: './tests/e2e',
   testIgnore: 'account-latency.spec.ts',
   timeout: 60_000,

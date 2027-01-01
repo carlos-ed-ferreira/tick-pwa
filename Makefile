@@ -250,6 +250,7 @@ help:
 	@printf "  %-26s %s\n" "make test-access-policy" "Valida isolamento guest e autorizacao de convidados"
 	@printf "  %-26s %s\n" "make actions-status" "Consulta as execucoes recentes do GitHub Actions"
 	@printf "  %-26s %s\n" "make actions-run run=<run-id>" "Confere jobs e etapas de uma execucao"
+	@printf "  %-26s %s\n" "make actions-rerun-failed run=<run-id>" "Repete somente os jobs reprovados de uma execucao"
 	@printf "  %-26s %s\n" "make actions-job-log job=<job-id>" "Consulta o log de um job diretamente pela API"
 	@printf "  %-26s %s\n" "make operations-issues" "Lista issues operacionais abertas"
 	@printf "  %-26s %s\n" "make backup-command-check" "Mostra o comando de dump local usando o mirror GHCR"
@@ -301,11 +302,13 @@ help:
 	@printf "  %-26s %s\n" "make audit-prod" "Audita vulnerabilidades de producao"
 	@printf "  %-26s %s\n" "make deps-tree" "Mostra dependencias diretas instaladas"
 	@printf "  %-26s %s\n" "make publish" "Publica dev pelo fluxo protegido e aguarda producao e smoke"
+	@printf "  %-26s %s\n" "make publish-resume" "Retoma a publicacao da main ja mesclada apos CI instavel"
 	@printf "  %-26s %s\n" "make benchmark-account-rpc" "Mede lotes e concorrencia no Supabase local"
 	@printf "  %-26s %s\n" "make backup-encrypt input=<dir> output=<file>" "Criptografa um backup logico"
 	@printf "  %-26s %s\n" "make backup-restore archive=<file>" "Restaura e valida backup em Postgres isolado"
 	@printf "  %-26s %s\n" "make supabase-start" "Inicia o Supabase local"
 	@printf "  %-26s %s\n" "make supabase-start-db" "Inicia apenas o Postgres local"
+	@printf "  %-26s %s\n" "make supabase-images set=<set>" "Baixa as imagens do CI com dois registros e novas tentativas"
 	@printf "  %-26s %s\n" "make supabase-stop" "Para o Supabase local"
 	@printf "  %-26s %s\n" "make supabase-status" "Mostra URLs e chaves do Supabase local"
 	@printf "  %-26s %s\n" "make supabase-reset" "Reseta o banco Supabase local com migrations e seed"
@@ -456,6 +459,19 @@ deps-tree: require-npm
 publish: require-npm
 	$(NPM) run publish
 
+.PHONY: publish-resume actions-rerun-failed supabase-images
+
+publish-resume: require-npm
+	node scripts/resume-publish.mjs
+
+actions-rerun-failed:
+	@test -n "$(run)" || { printf "Erro: informe run=<run-id>.\n"; exit 2; }
+	gh run rerun "$(run)" --repo carlos-ed-ferreira/tick-pwa --failed
+
+supabase-images: require-npm
+	@test -n "$(set)" || { printf "Erro: informe set=database ou set=account.\n"; exit 2; }
+	node scripts/prepare-supabase-images.mjs "$(set)"
+
 benchmark-account-rpc: supabase-start
 	$(MAKE) benchmark-cohort-run
 
@@ -491,7 +507,7 @@ test-account-browser: e2e-container-prepare require-npm
 test-e2e-account-real: require-npm
 	$(NPM) exec -- playwright test --config playwright.account-real.config.ts
 
-test-e2e-account-real-container: E2E_OPTIONS = --network host --volume "$(realpath node_modules):$(realpath node_modules):ro" --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env NEXT_PUBLIC_TICK_SUPABASE_ENV --env NEXT_PUBLIC_TICK_ENABLE_ACCOUNT_BATCHES --env NEXT_PUBLIC_TICK_ACCOUNT_BATCH_USER_IDS --env TICK_ISOLATED_ACCOUNT_TEST
+test-e2e-account-real-container: E2E_OPTIONS = --network host --volume "$(realpath node_modules):$(realpath node_modules):ro" --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env NEXT_PUBLIC_TICK_SUPABASE_ENV --env NEXT_PUBLIC_TICK_ENABLE_ACCOUNT_BATCHES --env NEXT_PUBLIC_TICK_ACCOUNT_BATCH_USER_IDS --env TICK_ISOLATED_ACCOUNT_TEST --env CI
 test-e2e-account-real-container:
 	$(E2E_CONTAINER) make test-e2e-account-real
 

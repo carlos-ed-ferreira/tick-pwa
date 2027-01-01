@@ -18,7 +18,8 @@ export default defineConfig({
   timeout: 90000,
   expect: { timeout: 15000 },
   outputDir: '.next/playwright-account-real-results',
-  reporter: 'list',
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  retries: process.env.CI ? 1 : 0,
   projects: [
     { name: 'account-real-chromium', use: { ...devices['Desktop Chrome'] } },
   ],

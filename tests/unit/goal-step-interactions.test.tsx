@@ -413,11 +413,10 @@ describe('GoalsSurface', () => {
         goalId: 'goal-1',
       });
     });
+    expect(
+      await screen.findByRole('button', { name: 'Archived' }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(routerPushMock).toHaveBeenCalledWith('/goals');
-    expect(screen.getByRole('button', { name: 'Archived' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
   });
 
   it('renders the uncategorized goal trigger as an action box in the goal header', () => {
