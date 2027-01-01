@@ -30,6 +30,8 @@ remove o progresso; não há expiração deliberada dos dados.
   feedback e retry. Contas fora da coorte usam fila legada em memória, e
   preferências sincronizadas possuem estado pendente durável e retry separado,
   compartilhando a coordenação de envio da conta.
+- Assistentes de IA acessam somente contas convidadas, com autorização individual
+  e revogável em **Apps conectados**. Dados guest não ficam disponíveis para eles.
 - A negativa explícita de autorização não equivale a falha transitória de rede.
 
 Dados guest não possuem cópia no Supabase. Limpeza de dados do navegador,

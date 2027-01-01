@@ -4,6 +4,7 @@ import {
   createSyncMetadata,
   getEntitySyncStatus,
   createTimestamp,
+  touchEntity,
 } from '@/lib/db/entity-metadata';
 
 describe('entity metadata timestamps', () => {
@@ -38,5 +39,34 @@ describe('entity metadata timestamps', () => {
 
     expect(secondTimestamp).not.toBe(firstTimestamp);
     expect(secondTimestamp > firstTimestamp).toBe(true);
+  });
+
+  it('follows the clock when it is ahead of the last token', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2090-01-01T00:00:00.000Z'));
+
+    expect(createTimestamp()).toBe('2090-01-01T00:00:00.000Z');
+  });
+
+  it('marks a changed entity without losing its values or revision', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2091-01-01T00:00:00.000Z'));
+    const entity = {
+      id: 'entity',
+      clientUpdatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+      remoteRevision: 4,
+      syncStatus: 'synced' as const,
+      title: 'Kept',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const changedAt = '2091-01-01T00:00:00.000Z';
+
+    expect(touchEntity(createUserScope('metadata-user'), entity)).toEqual({
+      ...entity,
+      clientUpdatedAt: changedAt,
+      syncStatus: 'pending',
+      updatedAt: changedAt,
+    });
   });
 });

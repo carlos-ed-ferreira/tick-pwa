@@ -29,6 +29,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: '/oauth/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+      {
         source: '/sw.js',
         headers: [
           {

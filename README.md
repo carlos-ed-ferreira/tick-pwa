@@ -17,6 +17,7 @@ Tick é um aplicativo de produtividade para computador e celular, instalável pe
 - Rotinas flexíveis com meta semanal e opções de atividade, ajustáveis só em um dia.
 - Categorias, preferências de visualização e marcação de progresso.
 - Modo local gratuito, sem conta e sem limites de tempo ou quantidade impostos pelo produto.
+- Conexão da conta com Claude, Codex e outros assistentes por MCP, para consultar e alterar dados por conversa.
 - Instalação como aplicativo e uso offline conforme os recursos disponíveis no dispositivo.
 - Português e inglês, com datas e horários no formato de cada idioma.
 
@@ -82,6 +83,7 @@ Consulte [Acesso e instalação](docs/guides/ACESSO-E-INSTALACAO.md) para entend
 | Configurar categorias, ações e visualização      | [Categorias e preferências](docs/guides/CATEGORIAS-E-PREFERENCIAS.md)                                                                           |
 | Inserir tarefas por JSON                         | [Importação de tarefas](docs/guides/IMPORTACAO-DE-TAREFAS.md)                                                                                   |
 | Criar rotinas por JSON                           | [Importação de rotinas](docs/guides/IMPORTACAO-DE-ROTINAS.md)                                                                                   |
+| Conectar Claude, Codex ou outra IA               | [Conexão com IA](docs/guides/CONEXAO-COM-IA.md)                                                                                                 |
 | Executar e desenvolver o projeto                 | [Desenvolvimento](docs/development/DESENVOLVIMENTO.md)                                                                                          |
 | Trabalhar com agentes                            | [AGENTS.md](AGENTS.md)                                                                                                                          |
 | Revisar mudanças e conferir gates                | [REVIEW.md](REVIEW.md)                                                                                                                          |

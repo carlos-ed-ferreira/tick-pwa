@@ -26,3 +26,23 @@ export function createTimestamp(): string {
 
   return new Date(timestampMilliseconds).toISOString();
 }
+
+export interface PersistableEntity extends SyncMetadata {
+  id: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export function touchEntity<TEntity extends PersistableEntity>(
+  scope: AppScope,
+  entity: TEntity,
+): TEntity {
+  const now = createTimestamp();
+
+  return {
+    ...entity,
+    updatedAt: now,
+    syncStatus: getEntitySyncStatus(scope),
+    clientUpdatedAt: now,
+  };
+}

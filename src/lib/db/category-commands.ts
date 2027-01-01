@@ -6,7 +6,12 @@ import type {
   GoalGroup,
   GoalStep,
 } from '@/lib/domain';
-import { createId, createSortRankBetween } from '@/lib/domain';
+import {
+  createId,
+  createSortRankBetween,
+  normalizeCategoryColor,
+  normalizeCategoryTagName,
+} from '@/lib/domain';
 import { getActiveCategoryTags } from './category-area';
 import { db } from './database';
 import { recalculateDailyEntrySummary } from './daily-entry-commands';
@@ -17,24 +22,6 @@ import {
 } from './entity-metadata';
 import { clearGuestDefaultCategoryTagTracking } from './seed';
 import { persistAccountEntityChange } from './account-persistence';
-
-function normalizeColorHex(colorHex: string): string {
-  const normalizedHex = colorHex.trim();
-
-  if (/^#[0-9a-fA-F]{6}$/.test(normalizedHex)) {
-    return normalizedHex.toLowerCase();
-  }
-
-  return '#71717a';
-}
-
-export function normalizeCategoryTagName(name: string): string {
-  return name.normalize('NFC').trim();
-}
-
-export function getCategoryTagNameKey(name: string): string {
-  return normalizeCategoryTagName(name).toLocaleUpperCase();
-}
 
 async function persistCategoryTagUpdate(
   scope: AppScope,
@@ -91,7 +78,7 @@ export async function createCategoryTag({
       areaId,
       surface,
       name: useOwnName ? '' : normalizeCategoryTagName(name) || 'CATEGORY',
-      colorHex: normalizeColorHex(colorHex),
+      colorHex: normalizeCategoryColor(colorHex),
       position: createSortRankBetween(
         categoryTags.at(-1)?.position ?? null,
         null,
@@ -156,7 +143,7 @@ export async function updateCategoryTag({
       const nextColorHex =
         colorHex === undefined
           ? categoryTag.colorHex
-          : normalizeColorHex(colorHex);
+          : normalizeCategoryColor(colorHex);
 
       if (
         nextName === categoryTag.name &&

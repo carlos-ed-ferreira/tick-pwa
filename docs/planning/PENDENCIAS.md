@@ -119,6 +119,25 @@ em produção. Uma PWA antiga aberta em outro dispositivo não entende regras
       entre dispositivos. O ensaio isolado `make test-account-browser` cobre esse
       fluxo.
 
+## Conexão com IA
+
+### MCP-01 — Ativar a conexão com IA em produção
+
+**P2 · configuração e validação.** Origem: servidor MCP em `/api/mcp`. O código e
+a migration não ativam o recurso sozinhos: o servidor OAuth do Supabase precisa
+ser habilitado no painel. Os valores estão em
+[Ambiente de produção](../operations/AMBIENTE-DE-PRODUCAO.md#servidor-oauth-para-assistentes-de-ia).
+
+- [ ] Publicar a migration `restrict_connected_application_deletes` e o aplicativo
+      antes de habilitar o servidor OAuth, para que nenhum app conectado receba
+      permissão de exclusão física.
+- [ ] Conferir a Site URL, adicionar a Redirect URL e habilitar OAuth Server e
+      Dynamic Client Registration.
+- [ ] Conferir que a proteção contra bots da Vercel não bloqueia `/api/mcp`.
+- [ ] Conectar Claude no plano Pro, Claude Code e Codex com login por chave da
+      OpenAI; em cada um, consultar, criar, editar, excluir e desconectar.
+- [ ] Repetir a conexão entrando com Google.
+
 ## Publicação e recuperação
 
 ### DEP-01 — Validar a publicação por SHA no provedor

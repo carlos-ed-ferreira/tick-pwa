@@ -1,4 +1,4 @@
-import type { RecurrenceAdjustment } from '@/lib/domain';
+import type { RecurrenceAdjustment } from './types';
 
 function isNeutral(adjustment: RecurrenceAdjustment): boolean {
   return (

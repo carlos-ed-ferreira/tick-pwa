@@ -1,6 +1,8 @@
 export function isTransportUnavailableError(error: unknown): boolean {
   if (error instanceof TypeError) {
-    return /failed to fetch|load failed|networkerror/i.test(error.message);
+    return /failed to fetch|fetch failed|load failed|networkerror/i.test(
+      error.message,
+    );
   }
 
   if (typeof error !== 'object' || error === null) {
@@ -12,7 +14,7 @@ export function isTransportUnavailableError(error: unknown): boolean {
     .map((key) => String(Reflect.get(error, key)));
 
   return values.some((value) =>
-    /failed to fetch|load failed|networkerror|network request failed/i.test(
+    /failed to fetch|fetch failed|load failed|networkerror|network request failed/i.test(
       value,
     ),
   );

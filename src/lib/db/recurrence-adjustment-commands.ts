@@ -13,12 +13,12 @@ import {
   isCalendarDate,
   isPlannedDate,
   isValidRecurrenceTiming,
+  settleAdjustment,
   validateFlexibleMove,
 } from '@/lib/domain';
 import { db } from './database';
 import { createSyncMetadata, createTimestamp } from './entity-metadata';
 import { touchEntity } from './entity-persistence';
-import { settleAdjustment } from './recurrence-adjustment-state';
 import {
   getRecurrenceAdjustments,
   getRecurrenceResponses,

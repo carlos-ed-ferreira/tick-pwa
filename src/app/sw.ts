@@ -134,6 +134,7 @@ const runtimeCaching: RuntimeCaching[] = [
     matcher: ({ request, sameOrigin, url }) =>
       sameOrigin &&
       !url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/oauth/') &&
       (request.mode === 'navigate' ||
         request.headers.get('RSC') === '1' ||
         request.headers.get('Accept')?.includes('text/html') === true),

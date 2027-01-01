@@ -65,6 +65,51 @@ export const enDictionary = {
     storageUnavailableRetry: 'Try opening again',
     loading: 'Preparing Tick',
   },
+  connections: {
+    close: 'Close',
+    title: 'Connected apps',
+    loading: 'Loading...',
+    consentTitle: 'Connect {app} to Tick?',
+    consentDescription:
+      'This app will have access to your account data until you disconnect it.',
+    account: 'Tick account',
+    destination: 'Authorization goes to',
+    canRead: 'Read tasks, goals, recurring activities, categories, and areas.',
+    canWrite: 'Create and edit this data.',
+    canDelete:
+      'Delete items from the app without erasing them from the database.',
+    consentWarning:
+      'The name is provided by the app itself. Continue only if you started this connection and recognize the destination.',
+    approve: 'Allow access',
+    deny: 'Deny',
+    decisionFailed:
+      'Could not finish. Try again or restart the connection from the app.',
+    failedTitle: 'Could not open this request',
+    failedDescription:
+      'The request expired, was already used, or is invalid. Restart the connection from the app you want to connect.',
+    openTick: 'Open Tick',
+    signInTitle: 'Sign in to connect an app',
+    signInDescription:
+      'Apps can only connect to an account. Local mode data stays in this browser and is not shared.',
+    instructions:
+      'Use this address to connect Claude, Codex, or another MCP-compatible app. The app will open Tick for you to authorize it.',
+    serverAddress: 'MCP server address',
+    copy: 'Copy address',
+    copied: 'Address copied.',
+    copyFailed: 'Could not copy. Select the address and copy it manually.',
+    listTitle: 'With access to your account',
+    empty: 'No connected apps.',
+    listFailed: 'Could not load the apps.',
+    retry: 'Try again',
+    connectedAt: 'Connected on {date}',
+    revoke: 'Disconnect',
+    revokeApp: 'Disconnect {app}',
+    revokeTitle: 'Disconnect app?',
+    revokeDescription:
+      'The app will lose access to your account. Anything it already created or changed will stay in Tick.',
+    revoked: 'App disconnected.',
+    revokeFailed: 'Could not disconnect. Try again.',
+  },
   sync: {
     failed: 'Sync failed',
     pending: 'Saved locally, waiting to send',
