@@ -151,7 +151,10 @@ SHA. O Deploy Hook antigo foi removido do GitHub e revogado na Vercel.
       indisponibilidade do GitHub/Vercel e falha posterior ao aceite da API Vercel.
 - [ ] Validar rollback de aplicação e flag e migration compensatória em ambiente
       isolado, mantendo compatibilidade com aplicação anterior e PWAs abertas.
-- [ ] Validar retomada do mesmo pipeline sem republicações desnecessárias.
+- [ ] Validar retomada do mesmo pipeline sem republicações desnecessárias,
+      inclusive `make publish-resume` contra um App CI reprovado da `main`.
+- [ ] Confirmar no App CI que `Download Supabase images` usa o GHCR nos jobs de
+      banco e E2E e que o Supabase CLI não baixa essas imagens outra vez.
 - [ ] Exercitar interrupção de `make publish` antes/depois de armar auto-merge;
       preservar distinção entre merge confirmado e aplicação publicada.
 - [ ] Verificar avisos de falha de publicação e backup após recuperação do GitHub. Automação

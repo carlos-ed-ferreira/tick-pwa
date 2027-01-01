@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { describeFailedJobs } from './failed-jobs.mjs';
 
 const workflow = 'supabase-migrations.yml';
 
@@ -60,8 +61,15 @@ async function waitForAppCi(sha, { execute, wait, write, ciAttempts }) {
     10000,
     `App CI não concluiu no prazo. Nenhuma publicação foi solicitada para ${sha}.`,
   );
-  if (ci.conclusion !== 'success')
-    throw new Error(`App CI reprovado: ${ci.url}`);
+  if (ci.conclusion !== 'success') {
+    const failedJobs = await describeFailedJobs(ci.databaseId, execute).catch(
+      () => '- Não foi possível consultar os jobs.',
+    );
+
+    throw new Error(
+      `App CI reprovado: ${ci.url}\n${failedJobs}\nA produção não foi alterada. Se a causa for instabilidade, use make publish-resume; se for defeito, corrija na dev e use make publish.`,
+    );
+  }
 }
 
 async function requestPublication(

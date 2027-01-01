@@ -83,6 +83,11 @@ Não usar `--force`, audit fix destrutivo nem reintroduzir versão vulnerável
 para satisfazer a ferramenta. Major exige revisão humana. Atualizar Supabase
 CLI não autoriza gerar nem aplicar migrations.
 
+`make supabase-images` lê da CLI instalada as versões das imagens do CI, exceto
+Kong e pg_prove, que ela não informa e ficam em
+`scripts/prepare-supabase-images.mjs`. Ao atualizar a CLI, conferir essas duas;
+com versão antiga, a própria CLI baixa a correta, sem o registro alternativo.
+
 ## E2E e rollback
 
 Os targets E2E em container usam a imagem Playwright correspondente ao pacote,

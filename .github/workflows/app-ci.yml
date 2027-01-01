@@ -97,6 +97,9 @@ jobs:
       - name: Install dependencies
         run: make install-ci
 
+      - name: Download Supabase images
+        run: make supabase-images set=database
+
       - name: Start the local database
         run: make supabase-start-db
 
@@ -145,22 +148,35 @@ jobs:
       - name: Run local end-to-end tests
         run: make test-e2e
 
-      - name: Run authenticated end-to-end tests
-        run: make test-e2e-account
-
-      - name: Run account tests with an isolated real API
-        run: make test-account-browser
-
       - name: Upload Playwright artifacts
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
           name: playwright-artifacts
           path: |
             .next/playwright-report
             .next/playwright-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run authenticated end-to-end tests
+        run: make test-e2e-account
+
+      - name: Download Supabase images
+        run: make supabase-images set=account
+
+      - name: Run account tests with an isolated real API
+        run: make test-account-browser
+
+      - name: Upload account Playwright artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-account-artifacts
+          path: |
             .next/playwright-account-results
             .next/playwright-account-real-results
+          if-no-files-found: ignore
           retention-days: 7
 
   report-failure:

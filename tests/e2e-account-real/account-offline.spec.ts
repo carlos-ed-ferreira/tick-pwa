@@ -1,6 +1,10 @@
 import { expect, test, type Page, type BrowserContext } from '@playwright/test';
 import { firstChecklistInput, labels } from '../e2e/helpers';
 
+function emptyDay(day: number, retry: number): string {
+  return `2026-11-${String(day + retry * 10).padStart(2, '0')}`;
+}
+
 async function signIn(page: Page, day: string) {
   await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Email').fill('dev@email.com');
@@ -91,6 +95,7 @@ async function resumeAndConfirmMutation(
 test('persists a pending account edit through full browser closure and offline reopening with a real API', async ({
   playwright,
 }, testInfo) => {
+  const day = emptyDay(4, testInfo.retry);
   const profile = testInfo.outputPath('persistent-profile');
   const options = { locale: 'en-US', headless: true };
   let context = await playwright.chromium.launchPersistentContext(
@@ -99,7 +104,7 @@ test('persists a pending account edit through full browser closure and offline r
   );
   try {
     let page = context.pages()[0];
-    await signIn(page, '2026-11-04');
+    await signIn(page, day);
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -125,7 +130,7 @@ test('persists a pending account edit through full browser closure and offline r
     await context.setOffline(true);
     page = context.pages()[0];
     expect(await page.evaluate(() => navigator.onLine)).toBe(false);
-    await page.goto('http://127.0.0.1:3102/calendar?day=2026-11-04');
+    await page.goto(`http://127.0.0.1:3102/calendar?day=${day}`);
     await expect(firstChecklistInput(page)).toHaveValue(
       'Durable real API task',
     );
@@ -145,7 +150,7 @@ test('persists a pending account edit through full browser closure and offline r
     try {
       const observer = await other.newContext({ locale: 'en-US' });
       const remote = await observer.newPage();
-      await signIn(remote, '2026-11-04');
+      await signIn(remote, day);
       await expect(firstChecklistInput(remote)).toHaveValue(
         'Durable real API task',
       );
@@ -159,16 +164,17 @@ test('persists a pending account edit through full browser closure and offline r
 
 test('converges two independent account sessions after concurrent offline edits', async ({
   browser,
-}) => {
+}, testInfo) => {
+  const day = emptyDay(5, testInfo.retry);
   const first = await browser.newContext({ locale: 'en-US' });
   const second = await browser.newContext({ locale: 'en-US' });
   try {
     const left = await first.newPage();
     const right = await second.newPage();
-    await signIn(left, '2026-11-05');
+    await signIn(left, day);
     await addTask(left, 'Shared real API task');
     await expect(left.getByRole('status')).toHaveText('Synced');
-    await signIn(right, '2026-11-05');
+    await signIn(right, day);
     await expect(firstChecklistInput(right)).toHaveValue(
       'Shared real API task',
     );
