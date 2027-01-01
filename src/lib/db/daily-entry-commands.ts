@@ -1,11 +1,5 @@
-import type {
-  AppScope,
-  ChecklistItem,
-  DailyEntry,
-  DailyEntryCategorySummary,
-  LocalDateString,
-} from '@/lib/domain';
-import { compareSortRanks, createId } from '@/lib/domain';
+import type { AppScope, DailyEntry, LocalDateString } from '@/lib/domain';
+import { createId, summarizeDailyEntry } from '@/lib/domain';
 import { db } from './database';
 import { createDailyEntryId } from './daily-entry-id';
 import {
@@ -113,68 +107,10 @@ export async function recalculateDailyEntrySummary({
     return;
   }
 
-  const childrenByParentId = new Map<string, ChecklistItem[]>();
-
-  for (const item of checklistItems) {
-    const parentKey = item.parentId ?? '';
-    const children = childrenByParentId.get(parentKey) ?? [];
-    children.push(item);
-    childrenByParentId.set(parentKey, children);
-  }
-
-  for (const children of childrenByParentId.values()) {
-    children.sort((firstItem, secondItem) =>
-      compareSortRanks(firstItem.sortRank, secondItem.sortRank),
-    );
-  }
-
-  const sortedItems: ChecklistItem[] = [];
-
-  function visit(parentId: string | null) {
-    for (const item of childrenByParentId.get(parentId ?? '') ?? []) {
-      sortedItems.push(item);
-      visit(item.id);
-    }
-  }
-
-  visit(null);
-  const previewText =
-    sortedItems.find((item) => item.text.trim().length > 0)?.text.trim() ?? '';
-  const countedItems = checklistItems.filter((item) => !item.ignored);
-  const categorySummaryMap = new Map<string, DailyEntryCategorySummary>();
-
-  for (const item of sortedItems) {
-    if (!item.categoryTagId || item.ignored) {
-      continue;
-    }
-
-    const existingSummary = categorySummaryMap.get(item.categoryTagId) ?? {
-      categoryTagId: item.categoryTagId,
-      itemCount: 0,
-      completedCount: 0,
-    };
-
-    existingSummary.itemCount += 1;
-
-    if (item.checked) {
-      existingSummary.completedCount += 1;
-    }
-
-    categorySummaryMap.set(item.categoryTagId, existingSummary);
-  }
-
-  const categorySummaries = Array.from(categorySummaryMap.values());
-  const categoryTagIds = categorySummaries.map(
-    (summary) => summary.categoryTagId,
-  );
   const now = createTimestamp();
   const updatedEntry: DailyEntry = {
     ...dailyEntry,
-    previewText,
-    itemCount: countedItems.length,
-    completedCount: countedItems.filter((item) => item.checked).length,
-    categoryTagIds,
-    categorySummaries,
+    ...summarizeDailyEntry(checklistItems),
     updatedAt: now,
     syncStatus: getEntitySyncStatus(scope),
     clientUpdatedAt: now,

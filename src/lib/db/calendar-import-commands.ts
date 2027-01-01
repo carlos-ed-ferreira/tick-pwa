@@ -1,9 +1,13 @@
 import type { AppScope, Area, LocalDateString } from '@/lib/domain';
-import { findImportCategoryTag, resolveImportArea } from '@/lib/domain';
+import {
+  findImportCategoryTag,
+  getCategoryTagNameKey,
+  resolveImportArea,
+} from '@/lib/domain';
 import { builtinAreaNames } from '@/lib/i18n/area-names';
 import type { WeekdayIndex } from '@/lib/time';
 import { readAreas } from './area-store';
-import { createCategoryTag, getCategoryTagNameKey } from './category-commands';
+import { createCategoryTag } from './category-commands';
 import { getActiveCategoryTags } from './category-area';
 import {
   applyChecklistTemplateToDateRange,

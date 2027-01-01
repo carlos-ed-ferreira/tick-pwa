@@ -9,6 +9,12 @@ import { db } from './database';
 import { createSyncMetadata, createTimestamp } from './entity-metadata';
 import { persistEntity } from './entity-persistence';
 
+export {
+  getSubtreeItems as getChecklistSubtreeItems,
+  hasMeaningfulText,
+  normalizeScheduledTime,
+} from '@/lib/domain';
+
 export function sortChecklistItems(items: ChecklistItem[]): ChecklistItem[] {
   return sortByRank(items);
 }
@@ -42,50 +48,6 @@ export function persistChecklistItemUpdate(
   return persistEntity(scope, 'checklistItem', item, changedFields);
 }
 
-export function hasMeaningfulText(text: string): boolean {
-  return text.trim().length > 0;
-}
-
-export function getChecklistSubtreeItems(
-  items: ChecklistItem[],
-  rootItemId: string,
-): ChecklistItem[] {
-  const itemMap = new Map(items.map((item) => [item.id, item]));
-  const childrenByParentId = new Map<string, ChecklistItem[]>();
-
-  for (const item of items) {
-    if (!item.parentId) {
-      continue;
-    }
-
-    const children = childrenByParentId.get(item.parentId) ?? [];
-    children.push(item);
-    childrenByParentId.set(item.parentId, children);
-  }
-
-  const subtreeItems: ChecklistItem[] = [];
-
-  function visit(parentItemId: string) {
-    const item = itemMap.get(parentItemId);
-
-    if (!item) {
-      return;
-    }
-
-    subtreeItems.push(item);
-
-    for (const child of sortChecklistItems(
-      childrenByParentId.get(parentItemId) ?? [],
-    )) {
-      visit(child.id);
-    }
-  }
-
-  visit(rootItemId);
-
-  return subtreeItems;
-}
-
 export async function getScopedChecklistItem(
   scope: AppScope,
   itemId: string,
@@ -97,28 +59,6 @@ export async function getScopedChecklistItem(
   }
 
   return item;
-}
-
-export function normalizeScheduledTime(
-  scheduledTime: string | null,
-): string | null {
-  if (!scheduledTime) {
-    return null;
-  }
-
-  if (!/^\d{2}:\d{2}$/.test(scheduledTime)) {
-    return null;
-  }
-
-  const [hourText, minuteText] = scheduledTime.split(':');
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-
-  if (hour > 23 || minute > 59) {
-    return null;
-  }
-
-  return scheduledTime;
 }
 
 export type ChecklistItemContent = Pick<

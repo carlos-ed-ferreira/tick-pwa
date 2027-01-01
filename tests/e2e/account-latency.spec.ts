@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { firstChecklistInput, labels } from './helpers';
 
@@ -163,4 +164,91 @@ test('automatically retries a durable account operation after reconnect', async 
   await expect(page.getByRole('status')).toHaveText('Synced', {
     timeout: 15_000,
   });
+});
+
+async function mockConnections(page: Page) {
+  const clientName =
+    'An assistant with a remarkably long application name for a small screen';
+  await mockDelayedSupabase(page);
+  await page.route(
+    'http://127.0.0.1:54321/auth/v1/oauth/authorizations/**',
+    (route) =>
+      fulfillJson(route, {
+        authorization_id: 'request',
+        client: { id: 'client', name: clientName },
+        redirect_uri: 'https://assistant.example/callback',
+        scope: 'email',
+        user: { email: 'dev@email.com', id: userId },
+      }),
+  );
+  await page.route(
+    'http://127.0.0.1:54321/auth/v1/user/oauth/grants**',
+    (route) =>
+      fulfillJson(route, [
+        {
+          client: { id: 'client', name: clientName },
+          granted_at: '2026-12-16T12:00:00.000Z',
+          scopes: ['email'],
+        },
+      ]),
+  );
+
+  return clientName;
+}
+
+async function expectUsableLayout(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(
+    violations.filter(({ impact }) =>
+      ['serious', 'critical'].includes(impact ?? ''),
+    ),
+  ).toEqual([]);
+}
+
+test('asks for consent and manages connected applications without overflow', async ({
+  page,
+}, testInfo) => {
+  const clientName = await mockConnections(page);
+  const width = page.viewportSize()?.width ?? 0;
+  if (width < 640) await page.setViewportSize({ height: 800, width: 320 });
+
+  await page.goto('/oauth/consent?authorization_id=request');
+  await page.getByLabel('Email').fill('dev@email.com');
+  await page.getByLabel('Password').fill('12341234');
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(
+    page.getByRole('heading', { name: `Connect ${clientName} to Tick?` }),
+  ).toBeVisible();
+  await expect(page.getByText('assistant.example')).toBeVisible();
+  await expectUsableLayout(page);
+  await page.screenshot({
+    fullPage: true,
+    path: testInfo.outputPath('consent.png'),
+  });
+
+  await page.goto('/goals');
+  await page.getByRole('button', { name: 'Connected apps' }).click();
+  await expect(page.getByText(clientName)).toBeVisible();
+  const dialogBox = await page.getByRole('dialog').boundingBox();
+  for (const name of ['Copy address', `Disconnect ${clientName}`]) {
+    const box = await page.getByRole('button', { name }).boundingBox();
+    expect((box?.x ?? Infinity) + (box?.width ?? 0)).toBeLessThanOrEqual(
+      (dialogBox?.x ?? 0) + (dialogBox?.width ?? 0),
+    );
+  }
+  await expectUsableLayout(page);
+  await page.screenshot({ path: testInfo.outputPath('connected-apps.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Connected apps' }),
+  ).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('header.png') });
 });

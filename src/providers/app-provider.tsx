@@ -124,6 +124,12 @@ interface AppContextValue {
   refreshAccountData: () => Promise<void>;
 }
 
+function getSignInRedirectUrl({ origin, pathname, search }: Location): string {
+  return pathname === '/oauth/consent'
+    ? `${origin}${pathname}${search}`
+    : origin;
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({
@@ -533,7 +539,7 @@ export function AppProvider({
     const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: getSignInRedirectUrl(window.location),
       },
     });
 

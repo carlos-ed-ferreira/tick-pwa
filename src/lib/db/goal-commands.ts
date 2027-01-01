@@ -14,6 +14,7 @@ import {
   createSortRankBetween,
   defaultTaskCompletionSettings,
   getNextTaskCompletionValues,
+  normalizeGoalTitle,
   sortByRank,
 } from '@/lib/domain';
 import { db } from './database';
@@ -24,10 +25,6 @@ import {
   getEntitySyncStatus,
 } from './entity-metadata';
 import { persistAccountEntityChange } from './account-persistence';
-
-function normalizeGoalTitle(title: string): string {
-  return title.normalize('NFC').trim().toLocaleUpperCase();
-}
 
 function normalizeLocalDate(date: string | null): LocalDateString | null {
   if (!date) {

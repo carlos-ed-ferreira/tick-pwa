@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppScope, SyncEntityType } from '@/lib/domain';
 import { getSupabaseBrowserClient } from './client';
 import { toRemotePayload } from './entity-mappers';
@@ -69,10 +70,12 @@ export function isStaleRevisionError(error: unknown): boolean {
 }
 
 export async function applyAccountOperationBatch({
+  client: providedClient,
   mutations,
   operationId,
   scope,
 }: {
+  client?: SupabaseClient;
   mutations: AccountOperationMutation[];
   operationId: string;
   scope: AppScope;
@@ -88,7 +91,7 @@ export async function applyAccountOperationBatch({
   const mappedMutations = mutations.map((mutation) =>
     toAccountOperationMutation(scope, mutation),
   );
-  const client = getSupabaseBrowserClient();
+  const client = providedClient ?? getSupabaseBrowserClient();
 
   if (!client) {
     throw new Error('Supabase is not configured for account operations.');

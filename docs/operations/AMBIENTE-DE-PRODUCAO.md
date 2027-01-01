@@ -98,6 +98,25 @@ mascarar o campo no painel não o torna uma credencial privada de administraçã
 Alterações nessas variáveis exigem novo build/deploy para chegar ao aplicativo.
 Elas não devem receber `VERCEL_TOKEN`, senha do banco ou chave de backup.
 
+### Servidor OAuth para assistentes de IA
+
+O endpoint `/api/mcp` usa as variáveis públicas `NEXT_PUBLIC_SUPABASE_URL` e
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` já cadastradas. Não exige novo secret, variável
+ou service role key. A ativação em produção está pendente em
+[MCP-01](../planning/PENDENCIAS.md#mcp-01--ativar-a-conexão-com-ia-em-produção).
+
+| Configuração no painel do Supabase Auth | Valor requerido                                     | Efeito da ausência                                                    |
+| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------- |
+| OAuth Server                            | Habilitado                                          | Nenhum assistente consegue iniciar a conexão                          |
+| Authorization Path                      | `/oauth/consent`, sobre a Site URL canônica com www | O pedido não abre a tela de consentimento                             |
+| Dynamic Client Registration             | Habilitado                                          | Claude e Codex precisam de clientes cadastrados manualmente           |
+| Redirect URLs                           | `https://www.tickapp.com.br/oauth/consent**`        | O login com Google durante a conexão volta ao início e perde o pedido |
+
+O servidor OAuth do Supabase está em beta público e disponível no plano Free.
+Com registro dinâmico, qualquer aplicativo pode se registrar como cliente, mas só
+recebe acesso depois do consentimento de uma conta convidada. Para interromper
+todas as conexões, desabilitar o OAuth Server no painel.
+
 ### Custódia e rotação
 
 No cofre do proprietário, manter uma entrada por credencial com nome, provedor,

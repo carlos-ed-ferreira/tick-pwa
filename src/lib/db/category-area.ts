@@ -1,14 +1,11 @@
-import type { AppScope, CategoryTag, CategoryTagSurface } from '@/lib/domain';
-import {
-  compareSortRanks,
-  findImportCategoryTag,
-  isCategoryAllowedInArea,
+import type {
+  AppScope,
+  CategoryAreaResolver,
+  CategoryTag,
+  CategoryTagSurface,
 } from '@/lib/domain';
+import { buildCategoryAreaResolver, compareSortRanks } from '@/lib/domain';
 import { db } from './database';
-
-export type CategoryAreaResolver = (
-  categoryTagId: string | null,
-) => string | null;
 
 export async function getActiveCategoryTags(
   scope: AppScope,
@@ -36,22 +33,6 @@ export async function createCategoryAreaResolver(
       ? await getActiveCategoryTags(scope, 'calendar')
       : []),
   ];
-  const tagsById = new Map(categoryTags.map((tag) => [tag.id, tag]));
 
-  return (categoryTagId) => {
-    const categoryTag = categoryTagId ? tagsById.get(categoryTagId) : undefined;
-
-    if (!categoryTag) {
-      return null;
-    }
-
-    if (isCategoryAllowedInArea(categoryTag, areaId)) {
-      return categoryTag.id;
-    }
-
-    return categoryTag.useOwnName
-      ? null
-      : (findImportCategoryTag(categoryTags, categoryTag.name, areaId)?.id ??
-          null);
-  };
+  return buildCategoryAreaResolver(categoryTags, areaId);
 }

@@ -175,7 +175,15 @@ try {
     .replace(/\b5432(\d)\b/gu, (_, offset) =>
       String(basePort + Number(offset)),
     );
-  writeFileSync(configPath, config);
+  writeFileSync(
+    configPath,
+    databaseAction === 'browser'
+      ? config.replace(
+          'site_url = "http://127.0.0.1:3000"',
+          'site_url = "http://127.0.0.1:3102"',
+        )
+      : config,
+  );
   console.log(`Isolated project ${projectId}; report ${reportPath}`);
   await make('supabase-start-account');
   await make('supabase-reset');

@@ -81,6 +81,10 @@ vi.mock('@/features/auth/account-sync-indicator', () => ({
   AccountSyncIndicator: () => <span data-testid="sync-control" />,
 }));
 
+vi.mock('@/features/connections/connected-apps', () => ({
+  ConnectedAppsButton: () => null,
+}));
+
 vi.mock('@/features/auth', () => ({
   AccountStatus: () => null,
   AccountSyncIndicator: () => <span data-testid="sync-control" />,

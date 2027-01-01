@@ -12,6 +12,7 @@ import {
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { AccountStatus } from '@/features/auth/account-status';
 import { AccountSyncIndicator } from '@/features/auth/account-sync-indicator';
+import { ConnectedAppsButton } from '@/features/connections/connected-apps';
 import { useAppContext } from '@/providers';
 
 export type AppSection = 'calendar' | 'goals' | 'recurring';
@@ -91,6 +92,7 @@ export function AppHeader({ activeSection }: { activeSection: AppSection }) {
         {authMode === 'authenticated' ? (
           <AccountSyncIndicator dictionary={dictionary.sync} scope={scope} />
         ) : null}
+        {authMode === 'authenticated' ? <ConnectedAppsButton /> : null}
         <LanguageSwitcher />
         <AccountStatus />
       </div>

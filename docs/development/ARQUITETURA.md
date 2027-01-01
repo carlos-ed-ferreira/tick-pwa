@@ -2,8 +2,9 @@
 
 [Desenvolvimento](DESENVOLVIMENTO.md) · [Sincronização](SINCRONIZACAO.md) · [Modos de acesso](MODOS-DE-ACESSO.md)
 
-O repositório contém uma única aplicação web Next.js. Não há BFF, API Route,
-worker de aplicação, fila externa ou microsserviço. O navegador acessa o
+O repositório contém uma única aplicação web Next.js. A única API de servidor é
+o endpoint MCP, usado por assistentes de IA. Não há BFF, worker de aplicação,
+fila externa ou microsserviço. O navegador acessa o
 Supabase por `@supabase/supabase-js`. Uma RPC PostgreSQL implementa o contrato
 transacional e idempotente para lotes funcionais de áreas, calendário,
 categorias, metas e recorrências. O consumidor funcional usa uma outbox Dexie durável, mas permanece
@@ -21,6 +22,7 @@ Next.js App Router
   ├─ src/lib/domain               tipos e regras puras
   ├─ src/lib/db                   schema Dexie e comandos locais
   ├─ src/lib/supabase             auth, mapeamento e acesso remoto
+  ├─ src/lib/mcp                  ferramentas e autenticação do servidor MCP
   ├─ src/lib/i18n e src/lib/time  localização, datas e timezone
   └─ src/providers                sessão, escopo e orquestração global
 
@@ -41,6 +43,8 @@ Browser
   IndexedDB;
 - `src/lib/supabase` concentra o cliente remoto, autenticação, mapeadores,
   refresh e persistência da conta;
+- `src/lib/mcp` atende assistentes de IA no servidor, sem Dexie nem React, com as
+  regras de `src/lib/domain` e a RPC de lotes;
 - componentes e hooks podem observar tabelas Dexie para leitura, mas as
   escritas passam pelos comandos de `src/lib/db`;
 - `supabase/schemas/tick.sql` é o estado declarativo canônico do Postgres;
@@ -54,6 +58,39 @@ A composição muda por ponteiro e largura; as regras, primitives e exceções e
 ### Persistência e sincronização
 
 O fluxo de leitura e escrita está em [Sincronização](SINCRONIZACAO.md).
+
+### Servidor MCP
+
+`/api/mcp` atende clientes MCP por Streamable HTTP, sem estado entre requisições.
+O guia de uso é [Conexão com IA](../guides/CONEXAO-COM-IA.md).
+
+```text
+Cliente MCP → /api/mcp → ferramenta → regra de domínio → RPC de lotes → Postgres
+     └─ OAuth: /.well-known/oauth-protected-resource → Supabase Auth → /oauth/consent
+```
+
+- O Supabase Auth é o servidor OAuth 2.1: registra o cliente, emite e renova os
+  tokens. O Tick publica os metadados do recurso e a tela de consentimento.
+- Cada requisição valida o token no Supabase Auth, exige a claim `client_id` e
+  confere `account_access`. O token da sessão do navegador é recusado. O acesso
+  ao banco usa o token do cliente, sob RLS, sem service role.
+- O escopo vem do usuário validado. Nenhuma ferramenta recebe identificador de
+  conta.
+- Toda escrita passa por `apply_account_operation_batch`. Uma chamada grava até
+  100 registros em uma transação; acima disso é recusada sem salvar. As exceções
+  são as exclusões de categoria e de recorrente, divididas em lotes quando afetam
+  mais registros.
+- Revisão desatualizada faz a ferramenta reler os dados e repetir a operação, até
+  três tentativas. Resposta perdida repete o lote com o mesmo `operation_id`.
+- Exclusões preenchem `deleted_at`. As policies de `delete` recusam tokens com
+  `client_id`, então um app conectado não remove linhas fisicamente nem acessando
+  a API do Supabase sem passar pelo Tick.
+- O Supabase não limita tabelas por escopo OAuth: fora a exclusão física, o token
+  de um app conectado tem na API do Supabase o mesmo acesso da conta a esses
+  dados. A tela de consentimento mostra o destino do redirecionamento porque o
+  nome do cliente é declarado por ele.
+- Falhas inesperadas devolvem mensagem genérica e registram somente ferramenta e
+  código, sem conteúdo do usuário.
 
 ### Tema
 
@@ -283,6 +320,7 @@ src/hooks           hooks reutilizáveis
 src/lib/db          Dexie, migrations e comandos locais
 src/lib/domain      tipos e regras de domínio
 src/lib/i18n        locale, dicionários e formatação
+src/lib/mcp         ferramentas e autenticação do servidor MCP
 src/lib/supabase    auth, query layer e mapeamento remoto
 src/lib/time        datas diárias e timezone
 src/providers       contexto global e escopo de usuário

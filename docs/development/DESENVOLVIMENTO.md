@@ -124,8 +124,13 @@ mesmo SHA e falha se a `main` avançar antes do disparo. A confirmação do depl
 - Sentry Free: destino opcional de eventos agregados de sincronização;
 - Google Fonts: carregadas pelo Next.js e cobertas pelo cache da PWA.
 
-Não existem webhooks, pagamentos, e-mail de produção ou API de domínio próprios
-no estado atual. Configuração do Sentry, provedor Google, URLs de
+O aplicativo expõe um endpoint próprio, `/api/mcp`, para assistentes de IA. Ele
+exige o servidor OAuth do Supabase, habilitado em `supabase/config.toml`, e a
+`site_url` precisa corresponder ao endereço em que o app local é servido.
+`make test-account-browser` exercita registro do cliente, login, consentimento,
+ferramentas e revogação em um Supabase isolado.
+
+Não existem webhooks, pagamentos ou e-mail de produção próprios no estado atual. Configuração do Sentry, provedor Google, URLs de
 redirect, projeto Supabase, domínio e integração Vercel são externas ao Git.
 
 ## Comandos essenciais

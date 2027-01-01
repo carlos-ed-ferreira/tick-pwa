@@ -64,6 +64,51 @@ export const ptBRDictionary = {
     storageUnavailableRetry: 'Tentar abrir novamente',
     loading: 'Preparando o Tick',
   },
+  connections: {
+    close: 'Fechar',
+    title: 'Apps conectados',
+    loading: 'Carregando...',
+    consentTitle: 'Conectar {app} ao Tick?',
+    consentDescription:
+      'Este app terá acesso aos dados da sua conta até você desconectá-lo.',
+    account: 'Conta do Tick',
+    destination: 'Destino da autorização',
+    canRead: 'Ler tarefas, metas, recorrentes, categorias e áreas.',
+    canWrite: 'Criar e editar esses dados.',
+    canDelete: 'Excluir itens do app, sem apagá-los do banco de dados.',
+    consentWarning:
+      'O nome é informado pelo próprio app. Continue somente se foi você quem iniciou esta conexão e reconhece o destino.',
+    approve: 'Permitir acesso',
+    deny: 'Não permitir',
+    decisionFailed:
+      'Não foi possível concluir. Tente novamente ou reinicie a conexão pelo app.',
+    failedTitle: 'Não foi possível abrir este pedido',
+    failedDescription:
+      'O pedido expirou, já foi usado ou é inválido. Reinicie a conexão pelo app que você quer conectar.',
+    openTick: 'Abrir o Tick',
+    signInTitle: 'Entre para conectar um app',
+    signInDescription:
+      'Apps só se conectam a uma conta. Os dados do modo local continuam neste navegador e não são compartilhados.',
+    instructions:
+      'Use este endereço para conectar o Claude, o Codex ou outro app compatível com MCP. O app abrirá o Tick para você autorizar.',
+    serverAddress: 'Endereço do servidor MCP',
+    copy: 'Copiar endereço',
+    copied: 'Endereço copiado.',
+    copyFailed:
+      'Não foi possível copiar. Selecione o endereço e copie manualmente.',
+    listTitle: 'Com acesso à sua conta',
+    empty: 'Nenhum app conectado.',
+    listFailed: 'Não foi possível carregar os apps.',
+    retry: 'Tentar novamente',
+    connectedAt: 'Conectado em {date}',
+    revoke: 'Desconectar',
+    revokeApp: 'Desconectar {app}',
+    revokeTitle: 'Desconectar app?',
+    revokeDescription:
+      'O app perderá o acesso à sua conta. O que ele já criou ou alterou continuará no Tick.',
+    revoked: 'App desconectado.',
+    revokeFailed: 'Não foi possível desconectar. Tente novamente.',
+  },
   sync: {
     failed: 'Falha ao sincronizar',
     pending: 'Salvo localmente, aguardando envio',

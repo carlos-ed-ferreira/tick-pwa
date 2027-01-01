@@ -108,6 +108,13 @@ Supabase usam `cache: no-store`; autorização e dados não dependem do cache HT
 do navegador. Quando o navegador informa ausência de rede, a verificação de
 acesso usa o contrato de grant local e a atualização do perfil remoto é adiada.
 
+## Alterações feitas por assistentes de IA
+
+O [servidor MCP](ARQUITETURA.md#servidor-mcp) grava direto no Postgres pela mesma
+RPC de lotes, sem IndexedDB nem outbox. Para os dispositivos, a mudança equivale à
+de outro aparelho da conta: chega no próximo refresh e segue as mesmas regras de
+revisão e conflito. Uma alteração local pendente pode prevalecer sobre a da IA.
+
 ## Escopo de uso
 
 O uso atual é uma pessoa em três dispositivos; o teto conservador de

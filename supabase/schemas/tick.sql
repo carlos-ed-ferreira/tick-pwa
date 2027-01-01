@@ -1297,7 +1297,7 @@ using (id = (select auth.uid()) and (select public.current_user_has_app_access()
 with check (id = (select auth.uid()) and (select public.current_user_has_app_access()));
 create policy "Users can delete own profile"
 on public.profiles for delete to authenticated
-using (id = (select auth.uid()) and (select public.current_user_has_app_access()));
+using (id = (select auth.uid()) and (select public.current_user_has_app_access()) and (select auth.jwt()) ->> 'client_id' is null);
 
 do $$
 declare
@@ -1330,7 +1330,7 @@ begin
       table_name
     );
     execute format(
-      'create policy "Users can delete own %1$s" on public.%1$I for delete to authenticated using (user_id = (select auth.uid()) and (select public.current_user_has_app_access()))',
+      'create policy "Users can delete own %1$s" on public.%1$I for delete to authenticated using (user_id = (select auth.uid()) and (select public.current_user_has_app_access()) and (select auth.jwt()) ->> ''client_id'' is null)',
       table_name
     );
   end loop;
